@@ -1,10 +1,10 @@
 from csv import reader
 
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget, QFileDialog, QGridLayout, QTreeWidgetItem, QApplication, QDialog
-from PySide6.QtCore import Qt
-from qfluentwidgets import BodyLabel, PushButton
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget, QFileDialog, QGridLayout, QTreeWidgetItem, QApplication, QDialog, QSizePolicy
+from PySide6.QtCore import Qt, QTimer
+from qfluentwidgets import BodyLabel, CaptionLabel, PushButton
 
-from CApi import GetDataQueue, SeedStruct
+from CApi import GalaxyData, GetDataQueue, SeedStruct
 from config import cfg
 # from logger import log
 from language import tr
@@ -15,6 +15,7 @@ from .Compoents import (
 )
 from .sort_seed import SortThread
 from .seed_list import SeedList
+from .Compoents.message_box import DARK_FOG_FIELDS, DarkFogMessageBox
 
 class ViewerInterface(QFrame):
     def __init__(self, parent=None):
@@ -24,8 +25,13 @@ class ViewerInterface(QFrame):
         self.max_buffer = 100
 
         self.current_select = None
-        self.getting_seed = set()
+        self.dark_fog_settings = (False, 4, 0, 4, 2)
+        # 原生队列按提交顺序返回，结果本身没有黑雾档位。
+        self.pending_seeds = {}
         self.get_data_manager = GetDataQueue(32)
+        self.result_timer = QTimer(self)
+        self.result_timer.setInterval(20)
+        self.result_timer.timeout.connect(self.__collect_seed_results)
 
         self.mainLayout = QHBoxLayout(self)
         self.__init_left()
@@ -34,6 +40,7 @@ class ViewerInterface(QFrame):
         self.mainLayout.setStretch(0, 1)
         self.mainLayout.setStretch(1, 2)
         self.mainLayout.setStretch(2, 1)
+        self.resource_rate_combo.currentIndexChanged.connect(self.__on_select_seed_change)
 
         self.sort_thread = SortThread(self)
         self.sort_thread.label_text.connect(self.progress_label.setText)
@@ -50,10 +57,22 @@ class ViewerInterface(QFrame):
         self.leftLayout.setContentsMargins(0, 0, 0, 0)
 
         resource_rate_layout = QHBoxLayout()
+        resource_rate_layout.setSpacing(4)
         resource_rate_layout.addWidget(BodyLabel(tr("viewer.main.resource_rate")))
-        self.resource_rate_combo = ResourceRateComboBox()
-        resource_rate_layout.addWidget(self.resource_rate_combo)
+        self.resource_rate_combo = ResourceRateComboBox(compact=True)
+        resource_rate_layout.addWidget(self.resource_rate_combo, 1)
+        self.dark_fog_button = PushButton(tr("viewer.dark_fog.button"))
+        self.dark_fog_button.clicked.connect(self.__edit_dark_fog)
+        resource_rate_layout.addWidget(self.dark_fog_button)
         self.leftLayout.addLayout(resource_rate_layout)
+
+        self.dark_fog_summary = CaptionLabel()
+        self.dark_fog_summary.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        metrics = self.dark_fog_summary.fontMetrics()
+        self.dark_fog_summary.setFixedHeight(metrics.height() + metrics.lineSpacing())
+        self.dark_fog_summary.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self.leftLayout.addWidget(self.dark_fog_summary)
+        self.__update_dark_fog_summary()
 
         self.seed_scroll = SeedScroll(self.seed_list)
         self.leftLayout.addWidget(self.seed_scroll)
@@ -174,51 +193,76 @@ class ViewerInterface(QFrame):
         self.seed_scroll.do_sort(self.sort_order_switch.isChecked())
         self.progress_label.setText(tr("viewer.progress.completed"))
 
-    def __on_select_seed_change(self):
+    def __edit_dark_fog(self) -> None:
+        dialog = DarkFogMessageBox(self.dark_fog_settings, self)
+        if dialog.exec() == QDialog.Accepted:
+            self.dark_fog_settings = dialog.selected_settings()
+            self.__update_dark_fog_summary()
+            self.__on_select_seed_change()
+        dialog.deleteLater()
+
+    def __update_dark_fog_summary(self) -> None:
+        combat, *indices = self.dark_fog_settings
+        if not combat:
+            self.dark_fog_summary.setText(tr("viewer.dark_fog.peace"))
+            return
+        rates = [f"{tr(label)} {values[index]}%" for (label, values), index in zip(DARK_FOG_FIELDS, indices)]
+        self.dark_fog_summary.setText("\n".join([" · ".join(rates[:2]), " · ".join(rates[2:])]))
+
+    def __on_select_seed_change(self) -> None:
         select_seed = self.seed_scroll.get_select_seed()
-        if len(select_seed) > 1 or len(select_seed) == 0:
+        if len(select_seed) != 1:
+            self.current_select = None
+            self.astro_tree.fresh()
+            self.astro_tree.wait_ring.stop()
+            self.astro_info.fresh(None)
             return
 
         seed_id, star_num = select_seed[0]
         resource_index = self.resource_rate_combo.current_resource_index()
-        if self.current_select == (seed_id, star_num, resource_index):
+        key = (seed_id, star_num, resource_index, *self.dark_fog_settings)
+        if self.current_select == key:
             return
-        self.current_select = (seed_id, star_num, resource_index)
+        self.current_select = key
 
-        if (seed_id, star_num, resource_index) in self.seed_buffer:
-            galaxy_data = self.seed_buffer[(seed_id, star_num, resource_index)]
-            self.astro_tree.fresh(galaxy_data)
-            self.astro_tree.wait_ring.stop()
+        if key in self.seed_buffer:
+            self.__show_seed(self.seed_buffer[key], key[3])
             return
 
         self.astro_tree.wait_ring.start()
-        if (seed_id, star_num, resource_index) in self.getting_seed:
-            return
-        self.getting_seed.add((seed_id, star_num, resource_index))
+        self.astro_info.fresh(None)
+        if key not in self.pending_seeds:
+            self.get_data_manager.add_task(SeedStruct(*key), cfg.config.max_thread)
+            self.pending_seeds[key] = None
+            if not self.result_timer.isActive():
+                self.result_timer.start()
 
-        self.get_data_manager.add_task(SeedStruct(seed_id, star_num, resource_index), cfg.config.max_thread)
-        while True:
-            results = self.get_data_manager.get_results()
-            for result in results:
-                data_seed, data_star_num, data_resource_index = result.seed_id, result.star_num, result.resource_index
-                if len(self.seed_buffer) >= self.max_buffer:
-                    self.seed_buffer.pop(next(iter(self.seed_buffer)))
-                self.seed_buffer[(data_seed, data_star_num, data_resource_index)] = result
-                self.getting_seed.remove((data_seed, data_star_num, data_resource_index))
-                if self.current_select == (data_seed, data_star_num, data_resource_index):
-                    self.astro_tree.fresh(result)
-                    self.astro_tree.wait_ring.stop()
-            if (seed_id, star_num, resource_index) not in self.getting_seed:
-                break
-            QApplication.processEvents()
+    def __collect_seed_results(self) -> None:
+        for result in self.get_data_manager.get_results():
+            key = next(iter(self.pending_seeds))
+            del self.pending_seeds[key]
+            if len(self.seed_buffer) >= self.max_buffer:
+                self.seed_buffer.pop(next(iter(self.seed_buffer)))
+            self.seed_buffer[key] = result
+            if self.current_select == key:
+                self.__show_seed(result, key[3])
+        if not self.pending_seeds:
+            self.result_timer.stop()
+
+    def __show_seed(self, galaxy_data: GalaxyData, combat: bool) -> None:
+        item = self.astro_tree.fresh(galaxy_data, combat)
+        self.astro_tree.wait_ring.stop()
+        self.astro_info.fresh(item, combat)
 
     def __on_select_astro(self, item: QTreeWidgetItem, column: int) -> None:
-        self.astro_info.fresh(item)
+        if self.current_select is not None and self.current_select not in self.pending_seeds:
+            self.astro_info.fresh(item, self.current_select[3])
 
     def __on_delete_button_clicked(self) -> None:
         data = self.seed_scroll.get_select_seed(True)
         self.seed_list.del_seeds(data)
         self.seed_text.fresh()
+        self.__on_select_seed_change()
 
     def __on_export_button_clicked(self) -> None:
         file_path, _ = QFileDialog.getSaveFileName(

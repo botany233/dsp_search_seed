@@ -194,7 +194,7 @@
             "title": "Seed Viewer"
         },
         "main": {
-            "resource_rate": "Resource Rate:",
+            "resource_rate": "Resources:",
             "delete_selected": "Delete Selected",
             "manual_add": "Add Manually",
             "import_seed": "Import Seeds",
@@ -218,6 +218,20 @@
             "sort_value": "Sort Value",
             "menu_disabled": "Sorting, menu disabled",
             "export_selected": "Export Selected Seeds"
+        },
+        "dark_fog": {
+            "title": "Dark Fog Settings",
+            "button": "Dark Fog",
+            "mode": "Mode",
+            "peace": "Peaceful Mode",
+            "combat": "Combat Mode",
+            "initial_colonize": "Initial Colonization",
+            "max_density": "Max Density",
+            "initial_growth": "Initial Growth",
+            "growth_speed": "Growth Speed",
+            "apply": "Apply",
+            "nests": "{count} Initial Hives",
+            "bases": "{count} Initial Bases"
         },
         "manual_add": {
             "title": "Add Seed Manually",

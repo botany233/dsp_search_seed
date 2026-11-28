@@ -2,7 +2,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget, QFileDi
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from qfluentwidgets import TitleLabel, BodyLabel, CaptionLabel, getFont, isDarkTheme
-from .astro_tree import GalaxyTreeWidgetItem, StarTreeWidgetItem, PlanetTreeWidgetItem
+from .astro_tree import GalaxyTreeWidgetItem, StarTreeWidgetItem, PlanetTreeWidgetItem, dark_fog_counts
 from CApi import GalaxyData, StarData, PlanetData, vein_names_c, star_types_c, resource_rate_c
 
 from GUI.Compoents.Widgets import GlowLabelBase
@@ -57,7 +57,7 @@ class AstroInfo(QFrame):
         else:
             self.setStyleSheet(lt_qss)
 
-    def fresh(self, item: QTreeWidgetItem|None) -> None:
+    def fresh(self, item: QTreeWidgetItem | None, combat: bool = False) -> None:
         if self.main_widget is not None:
             self.main_layout.removeWidget(self.main_widget)
             self.main_widget.deleteLater()
@@ -69,7 +69,12 @@ class AstroInfo(QFrame):
                 self.main_widget = StarInfo(item.star_data)
             elif isinstance(item, PlanetTreeWidgetItem):
                 self.main_widget = PlanetInfo(item.planet_data)
-            self.main_layout.addWidget(self.main_widget)
+            if self.main_widget is not None:
+                counts = dark_fog_counts(self.main_widget.data, include_zero=True) if combat else [tr("viewer.dark_fog.peace")]
+                if counts:
+                    label = BodyLabel(" ".join(counts))
+                    self.main_widget.sub_title_layout.addWidget(label, alignment=Qt.AlignVCenter)
+                self.main_layout.addWidget(self.main_widget)
 
 class InfoBase(QWidget):
     def __init__(self, data: object, parent=None):

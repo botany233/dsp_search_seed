@@ -1,5 +1,5 @@
 from qfluentwidgets import ComboBox, setFont
-from PySide6.QtWidgets import QHBoxLayout, QFrame, QGridLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QFrame, QGridLayout, QSizePolicy, QWidget
 from PySide6.QtCore import QEvent, QRectF
 from PySide6.QtGui import QPainter
 
@@ -33,13 +33,16 @@ def _set_min_width(combo: ComboBox, texts: list[str]) -> None:
     combo.setMinimumWidth(max_width + 45)
 
 class ResourceRateComboBox(ComboBox):
-    def __init__(self):
+    def __init__(self, compact: bool = False):
         super().__init__()
         self.values = list(resource_rate_c)
         texts = [tr_domain("resource_rates", value) for value in self.values]
         self.addItems(texts)
         self.setCurrentIndex(len(resource_rate_c) - 1)
-        _set_min_width(self, texts)
+        if compact:
+            self.setSizePolicy(QSizePolicy.Ignored, self.sizePolicy().verticalPolicy())
+        else:
+            _set_min_width(self, texts)
 
     def current_value(self) -> str:
         index = self.currentIndex()

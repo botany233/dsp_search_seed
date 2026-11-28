@@ -219,6 +219,20 @@
             "menu_disabled": "搜索中, 禁用菜单",
             "export_selected": "导出选中种子"
         },
+        "dark_fog": {
+            "title": "黑雾设置",
+            "button": "黑雾设置",
+            "mode": "模式",
+            "peace": "和平模式",
+            "combat": "战斗模式",
+            "initial_colonize": "初始殖民",
+            "max_density": "最大密度",
+            "initial_growth": "初始成长",
+            "growth_speed": "成长速度",
+            "apply": "应用",
+            "nests": "{count}黑雾巢穴",
+            "bases": "{count}黑雾基地"
+        },
         "manual_add": {
             "title": "手动添加种子",
             "seed_id": "种子id",
