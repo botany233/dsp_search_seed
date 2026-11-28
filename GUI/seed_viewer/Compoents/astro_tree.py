@@ -29,16 +29,15 @@ COLORFUL_TEXTS = set(
 COLORFUL_TEXTS.update(singularity)
 
 
-def dark_fog_counts(data: GalaxyData | StarData | PlanetData, include_zero: bool) -> list[str]:
+def dark_fog_counts(data: GalaxyData | StarData | PlanetData) -> list[str]:
     if isinstance(data, PlanetData) and data.is_gas:
         return []
-    counts = [("viewer.dark_fog.bases", data.base_num)]
-    if isinstance(data, (GalaxyData, StarData)):
-        counts.insert(0, ("viewer.dark_fog.nests", data.nest_num))
-    return [
-        tr(key).format(count=count)
-        for key, count in counts if include_zero or count
-    ]
+    counts = []
+    if isinstance(data, (GalaxyData, StarData)) and data.nest_num > 0:
+        counts.append(tr("viewer.dark_fog.nests").format(count=data.nest_num))
+    if data.base_num > 0:
+        counts.append(tr("viewer.dark_fog.bases").format(count=data.base_num))
+    return counts
 
 
 class IgnoreLabel(CaptionLabel):
@@ -116,7 +115,7 @@ class AstroTree(TreeWidget):
         self.wait_ring.resize(self.size())
         return ret
 
-    def fresh(self, galaxy_data: GalaxyData | None = None, combat: bool = False) -> QTreeWidgetItem | None:
+    def fresh(self, galaxy_data: GalaxyData | None = None) -> QTreeWidgetItem | None:
         path = []
         if self.leaf is not None:
             previous_data = self.leaf.galaxy_data
@@ -131,7 +130,7 @@ class AstroTree(TreeWidget):
         if galaxy_data is None:
             return None
 
-        self.leaf = GalaxyTreeWidgetItem(self, galaxy_data, self.root, combat)
+        self.leaf = GalaxyTreeWidgetItem(self, galaxy_data, self.root)
         item = self.leaf
         for index in reversed(path):
             child = item.child(index)
@@ -143,7 +142,7 @@ class AstroTree(TreeWidget):
         return item
 
 class GalaxyTreeWidgetItem(QTreeWidgetItem):
-    def __init__(self, root: "AstroTree", galaxy_data: GalaxyData, parent=None, combat: bool = False):
+    def __init__(self, root: "AstroTree", galaxy_data: GalaxyData, parent=None):
         if parent is None:
             super().__init__()
         else:
@@ -155,8 +154,7 @@ class GalaxyTreeWidgetItem(QTreeWidgetItem):
         show_text.append(str(galaxy_data.seed_id))
         show_text.append(str(galaxy_data.star_num))
         show_text.append(resource_rate_c[galaxy_data.resource_index])
-        if combat:
-            show_text.extend(dark_fog_counts(galaxy_data, include_zero=False))
+        show_text.extend(dark_fog_counts(galaxy_data))
 
         self.setText(0, tr("viewer.astro_tree.galaxy"))
         
@@ -165,12 +163,12 @@ class GalaxyTreeWidgetItem(QTreeWidgetItem):
         self.root.setItemWidget(self, 1, info_label)
 
         for star_data in galaxy_data.stars:
-            self.addChild(StarTreeWidgetItem(self.root, star_data, self, combat))
+            self.addChild(StarTreeWidgetItem(self.root, star_data, self))
 
         self.setExpanded(True)
 
 class StarTreeWidgetItem(QTreeWidgetItem):
-    def __init__(self, root: "AstroTree", star_data: StarData, parent=None, combat: bool = False):
+    def __init__(self, root: "AstroTree", star_data: StarData, parent=None):
         if parent is None:
             super().__init__()
         else:
@@ -180,8 +178,7 @@ class StarTreeWidgetItem(QTreeWidgetItem):
 
         show_text = []
         show_text.append(f"{star_data.distance:.1f}LY")
-        if combat:
-            show_text.extend(dark_fog_counts(star_data, include_zero=False))
+        show_text.extend(dark_fog_counts(star_data))
 
         for i in range(6, 14):
             if star_data.veins_point[i] > 0:
@@ -193,12 +190,12 @@ class StarTreeWidgetItem(QTreeWidgetItem):
         self.root.setItemWidget(self, 1, info_label)
 
         for planet_data in star_data.planets:
-            self.addChild(PlanetTreeWidgetItem(self.root, planet_data, self, combat))
+            self.addChild(PlanetTreeWidgetItem(self.root, planet_data, self))
 
         self.setExpanded(True)
 
 class PlanetTreeWidgetItem(QTreeWidgetItem):
-    def __init__(self, root: "AstroTree", planet_data: PlanetData, parent=None, combat: bool = False):
+    def __init__(self, root: "AstroTree", planet_data: PlanetData, parent=None):
         if parent is None:
             super().__init__()
         else:
@@ -207,8 +204,7 @@ class PlanetTreeWidgetItem(QTreeWidgetItem):
         self.planet_data = planet_data
 
         show_text = []
-        if combat:
-            show_text.extend(dark_fog_counts(planet_data, include_zero=False))
+        show_text.extend(dark_fog_counts(planet_data))
         if planet_data.dsp_level == 2:
             show_text.append("全包")
         elif planet_data.dsp_level == 1:

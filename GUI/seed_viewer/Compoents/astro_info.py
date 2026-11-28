@@ -57,24 +57,20 @@ class AstroInfo(QFrame):
         else:
             self.setStyleSheet(lt_qss)
 
-    def fresh(self, item: QTreeWidgetItem | None, combat: bool = False) -> None:
+    def fresh(self, item: QTreeWidgetItem | None) -> None:
         if self.main_widget is not None:
             self.main_layout.removeWidget(self.main_widget)
             self.main_widget.deleteLater()
             self.main_widget = None
-        if item is not None:
-            if isinstance(item, GalaxyTreeWidgetItem):
-                self.main_widget = GalaxyInfo(item.galaxy_data)
-            elif isinstance(item, StarTreeWidgetItem):
-                self.main_widget = StarInfo(item.star_data)
-            elif isinstance(item, PlanetTreeWidgetItem):
-                self.main_widget = PlanetInfo(item.planet_data)
-            if self.main_widget is not None:
-                counts = dark_fog_counts(self.main_widget.data, include_zero=True) if combat else [tr("viewer.dark_fog.peace")]
-                if counts:
-                    label = BodyLabel(" ".join(counts))
-                    self.main_widget.sub_title_layout.addWidget(label, alignment=Qt.AlignVCenter)
-                self.main_layout.addWidget(self.main_widget)
+        if isinstance(item, GalaxyTreeWidgetItem):
+            self.main_widget = GalaxyInfo(item.galaxy_data)
+        elif isinstance(item, StarTreeWidgetItem):
+            self.main_widget = StarInfo(item.star_data)
+        elif isinstance(item, PlanetTreeWidgetItem):
+            self.main_widget = PlanetInfo(item.planet_data)
+        else:
+            return
+        self.main_layout.addWidget(self.main_widget)
 
 class InfoBase(QWidget):
     def __init__(self, data: object, parent=None):
@@ -187,7 +183,8 @@ class GalaxyInfo(InfoBase):
         super().__init__(data, parent)
         self.bottom_separator.hide()
         self.title_label.setText(tr("viewer.astro.galaxy_info"))
-        self.sub_title_label.setText(tr("viewer.astro.star_count").format(star_num=data.star_num))
+        star_count = tr("viewer.astro.star_count").format(star_num=data.star_num)
+        self.sub_title_label.setText(" ".join([star_count, *dark_fog_counts(data)]))
 
         self.add_veins(get_veins_list(data.veins_point, data.veins_amount, data.gas_veins, data.liquid))
 
@@ -208,7 +205,8 @@ class StarInfo(InfoBase):
 
         self.title_label.setText(data.name_zhcn if cfg.config.name_language == "中文" else data.name_enus)
 
-        self.sub_title_label.setText(tr_domain("star_types", data.type))
+        star_type = tr_domain("star_types", data.type)
+        self.sub_title_label.setText(" ".join([star_type, *dark_fog_counts(data)]))
 
         self.add_veins(get_veins_list(data.veins_point, data.veins_amount, data.gas_veins, data.liquid))
 
@@ -231,6 +229,7 @@ class PlanetInfo(InfoBase):
         elif data.dsp_level == 1:
             sub_title_text.append("全接收星")
         sub_title_text.extend(data.singularity_str)
+        sub_title_text.extend(dark_fog_counts(data))
         self.add_subtitle(sub_title_text)
 
         self.add_veins(get_veins_list(data.veins_point, data.veins_amount, data.gas_veins, data.liquid, data.is_gas))

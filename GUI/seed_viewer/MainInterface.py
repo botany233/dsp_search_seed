@@ -226,7 +226,7 @@ class ViewerInterface(QFrame):
         self.current_select = key
 
         if key in self.seed_buffer:
-            self.__show_seed(self.seed_buffer[key], key[3])
+            self.__show_seed(self.seed_buffer[key])
             return
 
         self.astro_tree.wait_ring.start()
@@ -245,18 +245,18 @@ class ViewerInterface(QFrame):
                 self.seed_buffer.pop(next(iter(self.seed_buffer)))
             self.seed_buffer[key] = result
             if self.current_select == key:
-                self.__show_seed(result, key[3])
+                self.__show_seed(result)
         if not self.pending_seeds:
             self.result_timer.stop()
 
-    def __show_seed(self, galaxy_data: GalaxyData, combat: bool) -> None:
-        item = self.astro_tree.fresh(galaxy_data, combat)
+    def __show_seed(self, galaxy_data: GalaxyData) -> None:
+        item = self.astro_tree.fresh(galaxy_data)
         self.astro_tree.wait_ring.stop()
-        self.astro_info.fresh(item, combat)
+        self.astro_info.fresh(item)
 
     def __on_select_astro(self, item: QTreeWidgetItem, column: int) -> None:
         if self.current_select is not None and self.current_select not in self.pending_seeds:
-            self.astro_info.fresh(item, self.current_select[3])
+            self.astro_info.fresh(item)
 
     def __on_delete_button_clicked(self) -> None:
         data = self.seed_scroll.get_select_seed(True)
