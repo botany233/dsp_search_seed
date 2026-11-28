@@ -103,9 +103,12 @@ class GalaxyExportCondition(BaseModel):
     liquid: bool = True
     star_types: bool = True
     planet_types: bool = True
+    planet_count: bool = False
+    dark_fog: bool = False
 
 class StarExportCondition(BaseModel):
     enable: bool = True
+    index: bool = False
     distance: bool = True
     location: bool = False
     ds_radius: bool = True
@@ -115,9 +118,13 @@ class StarExportCondition(BaseModel):
     gas_veins: bool = True
     liquid: bool = True
     type: bool = True
+    names: bool = False
+    planet_count: bool = False
+    dark_fog: bool = False
 
 class PlanetExportCondition(BaseModel):
     enable: bool = True
+    index: bool = False
     star_name: bool = True
     star_lumino: bool = True
     star_distance: bool = True
@@ -133,6 +140,11 @@ class PlanetExportCondition(BaseModel):
     planet_type: bool = True
     wind_usage: bool = True
     light_usage: bool = True
+    names: bool = False
+    orbit: bool = False
+    land_percent: bool = False
+    moon_count: bool = False
+    dark_fog: bool = False
 
 class CSVExportCondition(BaseModel):
     galaxy: GalaxyExportCondition = GalaxyExportCondition()

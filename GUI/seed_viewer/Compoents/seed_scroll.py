@@ -1,14 +1,13 @@
 from PySide6.QtWidgets import QTableWidgetItem, QApplication, QTableWidget
 from PySide6.QtCore import QObject, Qt, Signal, QMutex, QMutexLocker
 from qfluentwidgets import TableWidget, TableItemDelegate, RoundMenu, CheckableMenu, Action, FluentIcon, MenuIndicatorType
-from logger import log
 from language import tr
 
 from ..seed_list import SeedList
-from ..export.dialog import ExportWindow
 
 class SeedScroll(TableWidget):
     SeedListUpdated = Signal()
+    export_requested = Signal(list)
     def __init__(self, seed_list: SeedList):
         super().__init__()
         self.mutex = QMutex()
@@ -149,18 +148,8 @@ class SeedScroll(TableWidget):
 
     def _export_select(self) -> None:
         selected_seeds = self.get_select_seed()
-        if len(selected_seeds) == 0:
-            return
-        window = ExportWindow(self.parent().parent(), selected_seeds)
-        window.show()
-            # data = window.data
-        # data = self.get_select_seed()
-        return
-        if data:
-            for (seed, star_num) in data:
-                print(seed, star_num)
-                # TODO: 靠你惹
-        log.error("靠你惹")
+        if selected_seeds:
+            self.export_requested.emit(selected_seeds)
 
     # def _select_all(self) -> None:
     #     if self.all_selected:

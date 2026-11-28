@@ -15,6 +15,7 @@ from .Compoents import (
 )
 from .sort_seed import SortThread
 from .seed_list import SeedList
+from .export.dialog import ExportWindow
 from .Compoents.message_box import DARK_FOG_FIELDS, DarkFogMessageBox
 
 class ViewerInterface(QFrame):
@@ -77,6 +78,7 @@ class ViewerInterface(QFrame):
         self.seed_scroll = SeedScroll(self.seed_list)
         self.leftLayout.addWidget(self.seed_scroll)
         self.seed_scroll.itemClicked.connect(self.__on_select_seed_change)
+        self.seed_scroll.export_requested.connect(self.__export_selected_seed_info)
 
         self.seed_text = SeedText(self.seed_list)
         self.seed_scroll.SeedListUpdated.connect(self.seed_text.fresh)
@@ -263,6 +265,12 @@ class ViewerInterface(QFrame):
         self.seed_list.del_seeds(data)
         self.seed_text.fresh()
         self.__on_select_seed_change()
+
+    def __export_selected_seed_info(self, selected_seeds: list) -> None:
+        window = ExportWindow(
+            self, selected_seeds, self.resource_rate_combo.current_resource_index(), self.dark_fog_settings,
+        )
+        window.show()
 
     def __on_export_button_clicked(self) -> None:
         file_path, _ = QFileDialog.getSaveFileName(
