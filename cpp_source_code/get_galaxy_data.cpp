@@ -19,8 +19,7 @@
 
 GalaxyData get_galaxy_data_para(const SeedStruct& seed,int thread_num) {
 	GalaxyClass g;
-	float resource_rate = resource_rates[seed.resource_index];
-	g.CreateStars(seed.seed_id,seed.star_num,resource_rate);
+	g.CreateStars(seed);
 	g.CreatePlanets();
 	thread_num = std::clamp(thread_num,1,8);
 
@@ -59,13 +58,14 @@ GalaxyData get_galaxy_data_para(const SeedStruct& seed,int thread_num) {
 	GalaxyData galaxy_data;
 	galaxy_data.seed_id = seed.seed_id;
 	galaxy_data.star_num = seed.star_num;
-	galaxy_data.resource_rate = resource_rate;
+	galaxy_data.resource_rate = g.resource_multiplier;
 	galaxy_data.resource_index = seed.resource_index;
 	galaxy_data.stars.reserve(seed.star_num);
 	for(const StarClass& star : g.stars)
 	{
 		StarData star_data;
 		star_data.star_index = star.index;
+		star_data.nest_num = star.nest_num;
 		star_data.name_enus = star.name_enus;
 		star_data.name_zhcn = star.name_zhcn;
 		star_data.type = star.typeString();
@@ -87,6 +87,8 @@ GalaxyData get_galaxy_data_para(const SeedStruct& seed,int thread_num) {
 			PlanetData planet_data;
 			planet_data.star_index = star.index;
 			planet_data.planet_index = planet.index;
+			planet_data.base_num = planet.base_num;
+			star_data.base_num += planet.base_num;
 			planet_data.name_enus = planet.name_enus;
 			planet_data.name_zhcn = planet.name_zhcn;
 			planet_data.type = planet.display_name;
@@ -160,6 +162,8 @@ GalaxyData get_galaxy_data_para(const SeedStruct& seed,int thread_num) {
 			galaxy_data.liquid[i] += star_data.liquid[i];
 		}
 		galaxy_data.stars.push_back(star_data);
+		galaxy_data.nest_num += star_data.nest_num;
+		galaxy_data.base_num += star_data.base_num;
 	}
 	for(StarData& star_data: galaxy_data.stars) {
 		PlanetData* last_gas=nullptr;
@@ -178,18 +182,18 @@ GalaxyData get_galaxy_data(const SeedStruct& seed,bool quick)
 {
 	GalaxyData galaxy_data;
 	GalaxyClass g;
-	float resource_rate = resource_rates[seed.resource_index];
-	g.CreateStars(seed.seed_id,seed.star_num,resource_rate);
+	g.CreateStars(seed);
 	g.CreatePlanets();
 	galaxy_data.seed_id = seed.seed_id;
 	galaxy_data.star_num = seed.star_num;
-	galaxy_data.resource_rate = resource_rate;
+	galaxy_data.resource_rate = g.resource_multiplier;
 	galaxy_data.resource_index = seed.resource_index;
 	galaxy_data.stars.reserve(seed.star_num);
 	for(StarClass& star : g.stars)
 	{
 		StarData star_data;
 		star_data.star_index = star.index;
+		star_data.nest_num = star.nest_num;
 		star_data.name_enus = star.name_enus;
 		star_data.name_zhcn = star.name_zhcn;
 		star_data.type = star.typeString();
@@ -211,6 +215,8 @@ GalaxyData get_galaxy_data(const SeedStruct& seed,bool quick)
 			PlanetData planet_data;
 			planet_data.star_index = star.index;
 			planet_data.planet_index = planet.index;
+			planet_data.base_num = planet.base_num;
+			star_data.base_num += planet.base_num;
 			planet_data.name_enus = planet.name_enus;
 			planet_data.name_zhcn = planet.name_zhcn;
 			planet_data.type = planet.display_name;
@@ -291,6 +297,8 @@ GalaxyData get_galaxy_data(const SeedStruct& seed,bool quick)
 			galaxy_data.liquid[i] += star_data.liquid[i];
 		}
 		galaxy_data.stars.push_back(star_data);
+		galaxy_data.nest_num += star_data.nest_num;
+		galaxy_data.base_num += star_data.base_num;
 	}
 	for(StarData& star_data: galaxy_data.stars) {
 		PlanetData* last_gas=nullptr;
@@ -305,7 +313,7 @@ GalaxyData get_galaxy_data(const SeedStruct& seed,bool quick)
 	return galaxy_data;
 }
 
-GalaxyData get_galaxy_data_fast(const SeedStruct& seed,bool quick,int gen_planet_num,unsigned short vein_mask)
+GalaxyData get_galaxy_data_fast(const SeedStructSimple& seed,bool quick,int gen_planet_num,unsigned short vein_mask)
 {
 	GalaxyClassSimple galaxy;
 	galaxy.init(seed);

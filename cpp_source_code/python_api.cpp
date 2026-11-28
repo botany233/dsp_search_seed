@@ -41,7 +41,7 @@ std::vector<std::string> check_batch_c(int start_seed,int end_seed,int start_sta
 	{
 		for(int star_num = start_star_num;star_num<end_star_num;star_num++)
 		{
-			if(check_seed(SeedStruct(seed_id,star_num,resource_index),galaxy_condition,quick,workspace))
+			if(check_seed(SeedStructSimple(seed_id,star_num,resource_index),galaxy_condition,quick,workspace))
 				result.push_back(std::to_string(seed_id) + "," + std::to_string(star_num));
 		}
 	}
@@ -49,12 +49,25 @@ std::vector<std::string> check_batch_c(int start_seed,int end_seed,int start_sta
 }
 
 PYBIND11_MODULE(search_seed,m) {
-	py::class_<SeedStruct>(m,"Seed")
-		.def(py::init<>())
+	py::class_<SeedStructSimple>(m,"SeedStructSimple")
 		.def(py::init<int,int,uint8_t>(),py::arg("seed_id"),py::arg("star_num"),py::arg("resource_index"))
+		.def_readonly("seed_id",&SeedStructSimple::seed_id)
+		.def_readonly("star_num",&SeedStructSimple::star_num)
+		.def_readonly("resource_index",&SeedStructSimple::resource_index);
+	py::class_<SeedStruct>(m,"SeedStruct")
+		.def(py::init<int,uint8_t,uint8_t>(),py::arg("seed_id"),py::arg("star_num"),py::arg("resource_index"))
+		.def(py::init<int,uint8_t,uint8_t,bool,uint8_t,uint8_t,uint8_t,uint8_t>(),
+			py::arg("seed_id"),py::arg("star_num"),py::arg("resource_index"),
+			py::arg("is_combat_mode"),py::arg("initial_colonize_index"),py::arg("max_density_index"),
+			py::arg("initial_growth_index"),py::arg("growth_speed_factor_index"))
 		.def_readonly("seed_id",&SeedStruct::seed_id)
 		.def_readonly("star_num",&SeedStruct::star_num)
-		.def_readonly("resource_index",&SeedStruct::resource_index);
+		.def_readonly("resource_index",&SeedStruct::resource_index)
+		.def_readonly("is_combat_mode",&SeedStruct::is_combat_mode)
+		.def_readonly("initial_colonize_index",&SeedStruct::initial_colonize_index)
+		.def_readonly("max_density_index",&SeedStruct::max_density_index)
+		.def_readonly("initial_growth_index",&SeedStruct::initial_growth_index)
+		.def_readonly("growth_speed_factor_index",&SeedStruct::growth_speed_factor_index);
 	py::class_<ConditionManager>(m,"ConditionManager")
 		.def(py::init<const py::dict&>(),py::arg("condition"))
 		.def(py::init<const std::string&>(),py::arg("condition_json"));
@@ -62,6 +75,7 @@ PYBIND11_MODULE(search_seed,m) {
 		.def(py::init<>())
 		.def_readonly("star_index",&PlanetData::star_index)
 		.def_readonly("planet_index",&PlanetData::planet_index)
+		.def_readonly("base_num",&PlanetData::base_num)
 		.def_readonly("name_enus",&PlanetData::name_enus)
 		.def_readonly("name_zhcn",&PlanetData::name_zhcn)
 		.def_readonly("type",&PlanetData::type)
@@ -88,6 +102,8 @@ PYBIND11_MODULE(search_seed,m) {
 	py::class_<StarData>(m,"StarData")
 		.def(py::init<>())
 		.def_readonly("star_index",&StarData::star_index)
+		.def_readonly("nest_num",&StarData::nest_num)
+		.def_readonly("base_num",&StarData::base_num)
 		.def_readonly("type",&StarData::type)
 		.def_readonly("type_id",&StarData::type_id)
 		.def_readonly("name_enus",&StarData::name_enus)
@@ -107,6 +123,8 @@ PYBIND11_MODULE(search_seed,m) {
 		.def(py::init<>())
 		.def_readonly("seed_id",&GalaxyData::seed_id)
 		.def_readonly("star_num",&GalaxyData::star_num)
+		.def_readonly("nest_num",&GalaxyData::nest_num)
+		.def_readonly("base_num",&GalaxyData::base_num)
 		.def_readonly("resource_index",&GalaxyData::resource_index)
 		.def_readonly("resource_rate",&GalaxyData::resource_rate)
 		.def_readonly("stars",&GalaxyData::stars)
@@ -180,7 +198,7 @@ PYBIND11_MODULE(search_seed,m) {
 		.def("get_last_result", &CheckBatchManager::get_last_result)
 		.def("get_results", &CheckBatchManager::get_results);
 	py::class_<GPUBenchmark>(m,"GPUBenchmark")
-		.def(py::init<int,bool>(),py::arg("max_thread"),py::arg("heavy"))
+		.def(py::init<int>(),py::arg("max_thread"))
 		.def("run",&GPUBenchmark::run)
 		.def("shutdown",&GPUBenchmark::shutdown)
 		.def("reset",&GPUBenchmark::reset)
@@ -193,7 +211,7 @@ PYBIND11_MODULE(search_seed,m) {
 	m.def("get_device_info_c",&OpenCLManager::get_devices_info);
 	m.def("set_gpu_max_worker_c",&OpenCLManager::set_max_worker,py::arg("max_worker"));
 	m.def("get_gpu_max_worker_c",&OpenCLManager::get_max_worker);
-	m.def("check_seed_c",py::overload_cast<const SeedStruct&,const ConditionManager&,bool>(&check_seed),
+	m.def("check_seed_c",py::overload_cast<const SeedStructSimple&,const ConditionManager&,bool>(&check_seed),
 		py::arg("seed"),py::arg("galaxy_condition"),py::arg("quick"));
 	m.def("check_batch_c",&check_batch_c,py::arg("start_seed"),py::arg("end_seed"),py::arg("start_star_num"),
 		py::arg("end_star_num"),py::arg("resource_index"),py::arg("galaxy_condition"),py::arg("quick"));

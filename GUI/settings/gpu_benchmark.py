@@ -85,7 +85,7 @@ class GPUBenchmarkThread(QThread):
             return
 
         try:
-            gpu_benchmark = GPUBenchmark(self.cpu_thread, True)
+            gpu_benchmark = GPUBenchmark(self.cpu_thread)
             gpu_benchmark.run()
             sleep(0.5)
 

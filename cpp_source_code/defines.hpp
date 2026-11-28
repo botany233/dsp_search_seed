@@ -144,6 +144,19 @@ const uint16_t star_veins_mask[] = {
 const float resource_rates[] = {
 	0.1f,0.3f,0.5f,0.8f,1.0f,1.5f,2.0f,3.0f,5.0f,8.0f,100.0f
 };
+// 按游戏黑雾设置滑块的顺序排列，从零开始索引。
+constexpr float dark_fog_initial_colonize_rates[] = {
+	0.01f,0.25f,0.5f,0.75f,1.0f,1.5f,2.0f
+};
+constexpr float dark_fog_max_density_rates[] = {
+	1.0f,1.5f,2.0f,2.5f,3.0f
+};
+constexpr float dark_fog_initial_growth_rates[] = {
+	0.0f,0.25f,0.5f,0.75f,1.0f,1.5f,2.0f
+};
+constexpr float dark_fog_growth_speed_factors[] = {
+	0.25f,0.5f,1.0f,2.0f,3.0f
+};
 
 class Pose {
 public:
@@ -215,6 +228,7 @@ public:
 	int veins_point[14];
 	uint64_t veins_amount[14];
 	int type_id;
+	int base_num = 0;
 
 	inline float realRadius() const {
 		return radius * scale;
@@ -284,6 +298,9 @@ public:
 	int planetCount;
 	float level;
 	float resourceCoef = 1.0f;
+	int nest_num = 0;
+	int maxHiveCount = 0;
+	float safetyFactor = 0.0f;
 
 	std::vector<PlanetClass> planets;
 

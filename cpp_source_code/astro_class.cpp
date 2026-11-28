@@ -1029,7 +1029,7 @@ void StarClassSimple::SetStarAge(double rn,double rt) {
 	}
 }
 
-void GalaxyClassSimple::init(const SeedStruct& input) {
+void GalaxyClassSimple::init(const SeedStructSimple& input) {
 	int galaxySeed = input.seed_id;
 	int starNum = input.star_num;
 	float resource_rate = resource_rates[input.resource_index];

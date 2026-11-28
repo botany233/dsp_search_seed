@@ -176,7 +176,7 @@ public:
 	GalaxyClassSimple() {}
 	GalaxyClassSimple(const GalaxyClassSimple&) = delete;
 	GalaxyClassSimple& operator=(const GalaxyClassSimple&) = delete;
-	void init(const SeedStruct& input);
+	void init(const SeedStructSimple& input);
 	void ensure_star_position();
 	void ready_for_level2_check();
 };

@@ -161,6 +161,7 @@
     <ClCompile Include="check_seed_util.cpp" />
     <ClCompile Include="get_galaxy_data.cpp" />
     <ClCompile Include="condition_struct.cpp" />
+    <ClCompile Include="DSPGen.cpp" />
     <ClCompile Include="PlanetAlgorithm.cpp" />
     <ClCompile Include="python_api.cpp" />
     <ClCompile Include="static_value.cpp" />

@@ -1,5 +1,23 @@
 #include "PlanetAlgorithm.hpp"
 
+Vector3 GalaxyClass::GenerateBirthPoint(const StarClass& star,const PlanetClass& planet,int birth_seed) {
+	PlanetClassSimple planet_simple = planet_to_simple(planet);
+	StarClassSimple star_simple = star_to_simple(star);
+	planet_simple.star = &star_simple;
+	PlanetClassSimple parent;
+	if(planet.orbitAroundPlanet != nullptr) {
+		parent = planet_to_simple(*planet.orbitAroundPlanet);
+		parent.star = &star_simple;
+		planet_simple.orbitAroundPlanet = &parent;
+	}
+	Vector3 birth_point;
+	planet_algorithm_detail::with_algorithm(planet.algoId,[&](PlanetAlgorithm& algorithm) {
+		algorithm.GenerateTerrain(planet_simple);
+		birth_point = std::get<0>(algorithm.GenBirthPoints(planet_simple,birth_seed,star.uPosition));
+	});
+	return birth_point;
+}
+
 bool OpenCLManager::set_device_id(int input_device_id) {
 	std::lock_guard<std::mutex> lck(lock);
 	cfg_version++;

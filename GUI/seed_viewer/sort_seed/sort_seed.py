@@ -49,12 +49,13 @@ class SortThread(QThread):
                 )
             else:
                 get_data_manager = GetDataManager(max_thread, quick, 128)
+            seed_type = SeedStructSimple if fast else SeedStruct
 
             data = self.seed_list.get_all_data()
             task_num = len(data)
             time_tag = perf_counter()
             for seed_id, star_num, _ in data:
-                get_data_manager.add_task(Seed(seed_id, star_num, resource_index))
+                get_data_manager.add_task(seed_type(seed_id, star_num, resource_index))
 
                 if self.end_flag:
                     get_data_manager.shutdown()

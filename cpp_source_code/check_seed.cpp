@@ -513,16 +513,16 @@ static EnumResult check_core(WorkSpace& workspace,const ConditionManager& manage
 	return level >= complete_level ? EnumResult::True : EnumResult::Unknown;
 }
 
-bool check_seed(const SeedStruct& seed,const ConditionManager& conditions,bool quick) {
+bool check_seed(const SeedStructSimple& seed,const ConditionManager& conditions,bool quick) {
 	WorkSpace workspace;
 	return check_seed(seed,conditions,quick,workspace);
 }
 
-bool check_seed(const SeedStruct& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace) {
+bool check_seed(const SeedStructSimple& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace) {
 	return check_seed(seed,conditions,quick,workspace,0);
 }
 
-bool check_seed(const SeedStruct& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace,std::size_t start_index) {
+bool check_seed(const SeedStructSimple& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace,std::size_t start_index) {
 	workspace.results.reset(conditions.core_conditions.size());
 	workspace.bond_positions1.clear();
 	workspace.bond_positions2.clear();

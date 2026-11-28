@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <vector>
 #include "util.hpp"
 #include "VectorLF3.hpp"
@@ -20,6 +21,21 @@ public:
 		seed++;
 		seed &= 65535;
 		return VectorLF3(sphericNormal[seed].x * scale, sphericNormal[seed].y * scale, sphericNormal[seed].z * scale);
+	}
+
+	static int Integer(int& seed,int maxValue)
+	{
+		seed = static_cast<int>((static_cast<std::uint32_t>(seed) + 1u) & 65535u);
+		if(maxValue <= 0)
+			return 0;
+		static const std::array<int,65536> integers = [] {
+			std::array<int,65536> values;
+			SystemRandom random(1002);
+			for(int& value : values)
+				value = random.Next();
+			return values;
+		}();
+		return integers[seed] % maxValue;
 	}
 
 	static void GenerateSphericNormal()

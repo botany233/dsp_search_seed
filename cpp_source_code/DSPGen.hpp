@@ -1,10 +1,13 @@
 // Original 2022 Copyright https://github.com/crazyyao0.
 // Modified by https://github.com/botany233 on 2025.10
 #pragma once
+#include <algorithm>
+#include <iosfwd>
 #include <iostream>
 #include <iomanip>
 #include <tuple>
 
+#include "data_struct.hpp"
 #include "defines.hpp"
 #include "LDB.hpp"
 #include "src/util.hpp"
@@ -13,6 +16,8 @@
 #include "src/Vector3.hpp"
 #include "src/VectorLF3.hpp"
 #include "src/DotNet35Random.hpp"
+
+class SystemRandom;
 
 class GalaxyClass
 {
@@ -24,10 +29,38 @@ public:
 	bool is_infinite_resource;
 	std::vector<StarClass> stars;
     int habitableCount;
-	int birthPlanetId;
+	int birthPlanetId = 0;
 	std::set<std::string> starnames_enus;
 	std::set<std::string> starnames_zhcn;
 protected:
+	std::ostream* initial_fog_trace = nullptr;
+	bool is_combat_mode = false;
+	float initial_colonize = 0.0f;
+	float max_density = 0.0f;
+	float initial_growth = 0.0f;
+	float growth_speed_factor = 0.0f;
+
+	void CreateInitialHives(StarClass& star,int random_seed,bool is_birth_star);
+	template<class Sample>
+	static int SampleInitialHiveCount(Sample&& sample,int min_count,int max_count,bool is_birth_star) {
+		// 游戏先抽样，再对区间外结果重抽至多 16 或 64 次。
+		int retries = is_birth_star ? 16 : 64;
+		int count;
+		do {
+			count = static_cast<int>(static_cast<double>(sample()) + 0.5);
+		} while(retries-- > 0 && (count < 0 || count > max_count));
+		return std::clamp(count,min_count,max_count);
+	}
+	static int InitialHiveSeed(int star_seed,int hive_index);
+	static int InitialGrowthToTicks(int growth_ticks,double build_speed);
+	static int TicksToBuildChances(int ticks,double build_speed);
+	static float VirtualHiveMatterDemand(int chances);
+	static double InitialRelayDistanceSquared(const Vector3& landing,double x,double y,double z);
+	static bool PlaceInitialRelay(SystemRandom& random,const Vector3& bias,float radius,std::vector<Vector3>& landings,
+		std::ostream* trace,int star_index,int hive_index,int planet_id);
+	static Vector3 InitialRelayBias(const StarClass& star,const PlanetClass& planet,bool is_birth_planet);
+	static Vector3 GenerateBirthPoint(const StarClass& star,const PlanetClass& planet,int birth_seed);
+
 	void SetPlanetTheme(StarClass& star,PlanetClass& planet,double rand1,double rand2,double rand3,double rand4,int theme_seed)
 	{
 		std::vector <int> tmp_theme;
@@ -118,9 +151,6 @@ protected:
 		planet.waterHeight = themeProto1.WaterHeight;
 		planet.waterItemId = themeProto1.WaterItemId;
 		planet.levelized = themeProto1.UseHeightForBuild;
-		if(themeProto1.Distribute == EThemeDistribute::Birth){
-			birthPlanetId = planet.id;
-		}
 		if(planet.type != EPlanetType::Gas)
 			return;
 		DotNet35Random dotNet35Random(theme_seed);
@@ -867,6 +897,8 @@ protected:
 		star.uPosition = star.position * 2400000.0;
 		std::tie(star.name_enus,star.name_zhcn) = NameGen.RandomStarName(seed1,star,starnames_enus,starnames_zhcn);
 		star.overrideName = "";
+		if(is_combat_mode)
+			CreateInitialHives(star,dotNet35Random2.Next(),false);
 	}
 
 	StarClass CreateBirthStar(int index,int seed)
@@ -924,6 +956,8 @@ protected:
 		birthStar.uPosition = VectorLF3::zero();
 		std::tie(birthStar.name_enus,birthStar.name_zhcn) = NameGen.RandomStarName(seed1,birthStar,starnames_enus,starnames_zhcn);
 		birthStar.overrideName = "";
+		if(is_combat_mode)
+			CreateInitialHives(birthStar,dotNet35Random2.Next(),true);
 		return birthStar;
 	}
 
@@ -1028,15 +1062,26 @@ protected:
 	}
 
 public:
-    void CreateStars(int galaxySeed, int starCount, float resource_rate)
+    void CreateStars(const SeedStruct& seed)
     {
-		resource_multiplier = resource_rate;
+		is_combat_mode = seed.is_combat_mode;
+		if(is_combat_mode) {
+			initial_colonize = dark_fog_initial_colonize_rates[seed.initial_colonize_index];
+			max_density = dark_fog_max_density_rates[seed.max_density_index];
+			initial_growth = dark_fog_initial_growth_rates[seed.initial_growth_index];
+			growth_speed_factor = dark_fog_growth_speed_factors[seed.growth_speed_factor_index];
+		}
+		birthPlanetId = 0;
+		stars.clear();
+		starnames_enus.clear();
+		starnames_zhcn.clear();
+		resource_multiplier = resource_rates[seed.resource_index];
 		is_infinite_resource = resource_multiplier >= 99.5f;
 		is_rare_resource = resource_multiplier <= 0.1001f;
-        DotNet35Random dotNet35Random(galaxySeed);
+        DotNet35Random dotNet35Random(seed.seed_id);
         std::vector<VectorLF3> tmp_poses;
-        int tempPoses = GenerateTempPoses(tmp_poses, dotNet35Random.Next(), starCount, 4, 2.0, 2.3, 3.5, 0.18);
-        this->seed = galaxySeed;
+        int tempPoses = GenerateTempPoses(tmp_poses, dotNet35Random.Next(), seed.star_num, 4, 2.0, 2.3, 3.5, 0.18);
+        this->seed = seed.seed_id;
         this->starCount = tempPoses;
         this->stars.resize(tempPoses);
         this->habitableCount = 0;
@@ -1082,10 +1127,7 @@ public:
         }
     }
 
-	void CreatePlanets() {
-		for(StarClass& star : stars)
-			CreateStarPlanets(star);
-	}
+	void CreatePlanets();
     void MyGenerateVeins(const StarClass& star, PlanetClass& planet)
     {
         ThemeProto themeProto = LDB.Select(planet.theme);

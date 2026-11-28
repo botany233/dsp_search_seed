@@ -1,7 +1,9 @@
 #pragma once
 
-#include <limits>
+#include <climits>
 #include <cmath>
+#include <cstdint>
+#include <stdexcept>
 
 class SystemRandom
 {
@@ -39,7 +41,8 @@ public:
 				{
 					num4 -= 55;
 				}
-				_seedArray[k] -= _seedArray[1 + num4];
+				// System.Random 的种子表减法按 C# unchecked int 回绕。
+				_seedArray[k] = static_cast<int>(static_cast<std::uint32_t>(_seedArray[k]) - _seedArray[1 + num4]);
 				if (_seedArray[k] < 0)
 				{
 					_seedArray[k] += INT_MAX;
@@ -48,7 +51,6 @@ public:
 		}
 		_inext = 0;
 		_inextp = 21;
-		seed = 1;
 	};
 
 	int InternalSample() {
@@ -62,7 +64,7 @@ public:
 		{
 			inextp = 1;
 		}
-		int num = _seedArray[inext] - _seedArray[inextp];
+		int num = static_cast<int>(static_cast<std::uint32_t>(_seedArray[inext]) - _seedArray[inextp]);
 		if (num == INT_MAX)
 		{
 			num--;
@@ -77,7 +79,17 @@ public:
 		return num;
 	};
 
+	int Next() {
+		return InternalSample();
+	}
+
 	double NextDouble() {
-		return (double)InternalSample() * 4.656612875245797E-10;
+		return static_cast<double>(InternalSample()) * 4.656612875245797E-10;
+	}
+
+	int Next(int maxValue) {
+		if(maxValue < 0)
+			throw std::invalid_argument("SystemRandom::Next requires a nonnegative upper bound");
+		return static_cast<int>(NextDouble() * maxValue);
 	}
 };

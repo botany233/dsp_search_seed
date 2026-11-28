@@ -105,8 +105,8 @@ public:
 		current_word = 0;
 	}
 
-	std::vector<SeedStruct> get_seeds(std::size_t batch_num,std::uint8_t resource_index) {
-		std::vector<SeedStruct> result;
+	std::vector<SeedStructSimple> get_seeds(std::size_t batch_num,std::uint8_t resource_index) {
+		std::vector<SeedStructSimple> result;
 		result.reserve(batch_num+64);
 
 		std::lock_guard<std::mutex> lck(mtx);

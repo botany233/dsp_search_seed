@@ -38,7 +38,7 @@ struct CoreOrderLearning {
 
 		explicit Worker(std::size_t core_count): observations(core_count),random(entropy_seed()) {}
 
-		bool check(const SeedStruct& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace) {
+		bool check(const SeedStructSimple& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace) {
 			const std::size_t start = static_cast<std::size_t>(random.Next(static_cast<int>(observations.size())));
 			const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
 			const bool passed = check_seed(seed,conditions,quick,workspace,start);
@@ -263,7 +263,7 @@ public:
 class GetDataManagerFast {
 protected:
 	std::mutex task_mtx;
-	std::queue<SeedStruct> tasks;
+	std::queue<SeedStructSimple> tasks;
 	std::condition_variable_any on_task_generated;
 	bool stopped = false;
 	int max_thread;
@@ -279,7 +279,7 @@ protected:
 
 	void search_func(std::stop_token token) {
 		while(true) {
-			SeedStruct current_task;
+			SeedStructSimple current_task;
 			{
 				std::unique_lock lck(task_mtx);
 				on_task_generated.wait(lck,token,[this] { return !tasks.empty(); });
@@ -328,7 +328,7 @@ public:
 		shutdown();
 	}
 
-	void add_task(const SeedStruct& seed) {
+	void add_task(const SeedStructSimple& seed) {
 		{
 			std::lock_guard lck(task_mtx);
 			if(stopped)
@@ -366,7 +366,7 @@ public:
 class CheckPreciseManager {
 protected:
 	std::mutex task_mtx;
-	std::queue<SeedStruct> tasks;
+	std::queue<SeedStructSimple> tasks;
 	std::condition_variable_any cv_generator;
 	std::condition_variable_any cv_consumer;
 	bool paused = false;
@@ -385,7 +385,7 @@ protected:
 
 	std::atomic<std::size_t> finish_task_num = 0;
 	std::mutex result_mtx;
-	std::vector<SeedStruct> result;
+	std::vector<SeedStructSimple> result;
 	std::vector<std::jthread> search_threads;
 	std::jthread task_thread;
 
@@ -422,7 +422,7 @@ protected:
 		if(learning)
 			learner.emplace(galaxy_condition.core_conditions.size());
 		while(true) {
-			SeedStruct current_task;
+			SeedStructSimple current_task;
 			std::size_t current_task_id = 0;
 			bool exhausted;
 			{
@@ -545,12 +545,12 @@ public:
 		return result.size();
 	}
 
-	SeedStruct get_last_result() {
+	SeedStructSimple get_last_result() {
 		std::lock_guard lck(result_mtx);
-		return result.empty() ? SeedStruct(-1,-1,0) : result.back();
+		return result.empty() ? SeedStructSimple(-1,-1,0) : result.back();
 	}
 
-	std::vector<SeedStruct> get_results() {
+	std::vector<SeedStructSimple> get_results() {
 		std::lock_guard lck(result_mtx);
 		return result;
 	}
@@ -579,7 +579,7 @@ protected:
 	int max_thread;
 
 	std::mutex result_mtx;
-	std::vector<SeedStruct> result;
+	std::vector<SeedStructSimple> result;
 	std::vector<std::jthread> search_threads;
 
 	void search_func(std::stop_token token) {
@@ -614,7 +614,7 @@ protected:
 
 			const int seed_id = start_seed + static_cast<int>(current_task_id / star_num_count);
 			const int star_num = start_star_num + static_cast<int>(current_task_id % star_num_count);
-			const SeedStruct task(seed_id,star_num,resource_index);
+			const SeedStructSimple task(seed_id,star_num,resource_index);
 			const bool passed = learning ? learner->check(task,galaxy_condition,quick,workspace) :
 				check_seed(task,galaxy_condition,quick,workspace);
 			if(passed) {
@@ -710,12 +710,12 @@ public:
 		return result.size();
 	}
 
-	SeedStruct get_last_result() {
+	SeedStructSimple get_last_result() {
 		std::lock_guard lck(result_mtx);
-		return result.empty() ? SeedStruct(-1,0,0) : result.back();
+		return result.empty() ? SeedStructSimple(-1,0,0) : result.back();
 	}
 
-	std::vector<SeedStruct> get_results() {
+	std::vector<SeedStructSimple> get_results() {
 		std::lock_guard lck(result_mtx);
 		return result;
 	}

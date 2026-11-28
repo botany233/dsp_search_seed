@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget, QFileDi
 from PySide6.QtCore import Qt
 from qfluentwidgets import BodyLabel, PushButton
 
-from CApi import GetDataQueue, Seed
+from CApi import GetDataQueue, SeedStruct
 from config import cfg
 # from logger import log
 from language import tr
@@ -196,7 +196,7 @@ class ViewerInterface(QFrame):
             return
         self.getting_seed.add((seed_id, star_num, resource_index))
 
-        self.get_data_manager.add_task(Seed(seed_id, star_num, resource_index), cfg.config.max_thread)
+        self.get_data_manager.add_task(SeedStruct(seed_id, star_num, resource_index), cfg.config.max_thread)
         while True:
             results = self.get_data_manager.get_results()
             for result in results:

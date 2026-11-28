@@ -1,37 +1,41 @@
 #pragma once
-#include <pybind11/pybind11.h>
-#include <pybind11/stl.h>
 #include <thread>
+#include <stop_token>
 #include <atomic>
 #include <chrono>
+#include <ctime>
+#include <iterator>
+#include <vector>
 
+#include "defines.hpp"
 #include "get_galaxy_data.hpp"
 #include "src/DotNet35Random.hpp"
 
-namespace py = pybind11;
-
 class GPUBenchmark {
 protected:
-	std::vector<std::thread> threads{};
-	std::atomic<bool> stop = false;
+	std::vector<std::jthread> threads{};
+	bool stopped = false;
+	bool started = false;
 	std::atomic<int> num = 0;
 
 	std::chrono::steady_clock::time_point tag;
 
 	int max_thread;
-	bool heavy;
 
-	void main_func(int seed) {
+	void main_func(std::stop_token stop_token, int seed) {
 		DotNet35Random rand_gen = DotNet35Random(seed);
-		while(true) {
-			if(stop.load()) break;
-
-			SeedStruct seed = SeedStruct(rand_gen.Next(0,100000000),32,rand_gen.Next(0,11));
-			GalaxyData galaxy;
-			if(heavy)
-				galaxy = get_galaxy_data(seed,false);
-			else
-				galaxy = get_galaxy_data_fast(seed,false);
+		while(!stop_token.stop_requested()) {
+			const SeedStruct input{
+				rand_gen.Next(0,100000000),
+				static_cast<uint8_t>(rand_gen.Next(32,65)),
+				static_cast<uint8_t>(rand_gen.Next(0,static_cast<int>(std::size(resource_rates)))),
+				rand_gen.Next(0,2) != 0,
+				static_cast<uint8_t>(rand_gen.Next(0,static_cast<int>(std::size(dark_fog_initial_colonize_rates)))),
+				static_cast<uint8_t>(rand_gen.Next(0,static_cast<int>(std::size(dark_fog_max_density_rates)))),
+				static_cast<uint8_t>(rand_gen.Next(0,static_cast<int>(std::size(dark_fog_initial_growth_rates)))),
+				static_cast<uint8_t>(rand_gen.Next(0,static_cast<int>(std::size(dark_fog_growth_speed_factors))))
+			};
+			const GalaxyData galaxy = get_galaxy_data(input,false);
 			int planet_num = 0;
 			for(const StarData& star: galaxy.stars)
 				for(const PlanetData& planet: star.planets)
@@ -41,30 +45,31 @@ protected:
 		}
 	}
 public:
-	GPUBenchmark(int max_thread,bool heavy) {
-		this->max_thread = max_thread;
-		this->heavy = heavy;
-	}
+	explicit GPUBenchmark(int max_thread): max_thread(max_thread) {}
 
 	~GPUBenchmark() {
 		shutdown();
 	}
 
 	void run() {
+		if(started || stopped)
+			return;
+		started = true;
+
 		int seed = static_cast<int>(std::time(nullptr));
 		DotNet35Random rand_gen = DotNet35Random(seed);
 		for(int i=0;i<max_thread;i++) {
-			threads.push_back(std::thread(&GPUBenchmark::main_func,this,rand_gen.Next()));
+			threads.emplace_back([this](std::stop_token stop_token, int worker_seed) {
+				main_func(stop_token, worker_seed);
+			}, rand_gen.Next());
 		}
 	}
 
 	void shutdown() {
-		stop.store(true);
-		for(int i=0;i<max_thread;i++) {
-			std::thread& main_thread = threads[i];
-			if(main_thread.joinable())
-				main_thread.join();
-		}
+		stopped = true;
+		for(std::jthread& worker : threads)
+			worker.request_stop();
+		threads.clear();
 	}
 
 	void reset() {

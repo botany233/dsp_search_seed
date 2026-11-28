@@ -4,7 +4,7 @@ from math import sqrt
 from multiprocessing import cpu_count
 
 from .search_seed import (
-    GalaxyData, PlanetData, Seed, StarData,
+    GalaxyData, PlanetData, SeedStructSimple, StarData,
     do_init_c, get_galaxy_data_fast_c, set_device_id_c,
 )
 from .max_flow import MaxFlowGraph
@@ -136,7 +136,7 @@ def check_galaxy_py(galaxy_data: GalaxyData, galaxy_condition: dict) -> bool:
             raise ValueError(f"不支持的条件类型: {galaxy_condition['type']}")
 
 
-def check_seed_py(seed: Seed, galaxy_condition: dict, quick: bool) -> bool:
+def check_seed_py(seed: SeedStructSimple, galaxy_condition: dict, quick: bool) -> bool:
     """检查经过 change_condition_legal 处理的条件字典，不修改输入。"""
     # 标准模式必须用真实资源求值，不能用快速上界的布尔结果否决 NOT 等逻辑。
     galaxy_data = get_galaxy_data_fast_c(seed, quick)
@@ -146,7 +146,7 @@ def check_seed_py(seed: Seed, galaxy_condition: dict, quick: bool) -> bool:
 def check_batch_py(tasks: list[tuple[int, int, int]], galaxy_condition: dict, quick: bool) -> list[tuple[int, int]]:
     result = []
     for seed_id, star_num, resource_index in tasks:
-        if check_seed_py(Seed(seed_id, star_num, resource_index), galaxy_condition, quick):
+        if check_seed_py(SeedStructSimple(seed_id, star_num, resource_index), galaxy_condition, quick):
             result.append((seed_id, star_num))
     return result
 
