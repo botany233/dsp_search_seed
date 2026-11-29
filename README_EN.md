@@ -54,7 +54,7 @@ For detailed instructions and examples, see the in-app tutorial or the [English 
 - GPU Device: Currently, the program only supports using at most one GPU. It is recommended to use the highest-performing GPU to improve performance.
 - Max GPU Threads: Manages the maximum number of threads using GPU acceleration simultaneously. The optimal value can be found through performance testing.
 
-## Supported Search Conditions
+## Searcher Conditions
 - Galaxy Level:
   - Minimum count of 14 vein types
   - Minimum yield of 14 vein types
@@ -81,6 +81,26 @@ For detailed instructions and examples, see the in-app tutorial or the [English 
   - Each endpoint selects a star or planet condition to find pairs of celestial bodies within a specified distance.
   - Bond Count sets the minimum number of pairs; each endpoint's Max Connections limits the number of pairs per body.
   - Each pair is counted at most once, regardless of endpoint order. Planets use their host star's position to approximate distance.
+
+## Information Available in the Viewer
+
+- Galaxy level
+  - Seed ID, resource multiplier, total star count, and counts by star type
+  - Vein cluster counts and reserves by resource type, total crude oil seep rate, and total collection rates for hydrogen, deuterium, and fire ice
+  - Counts of planets with water or sulfuric acid oceans, plus Dark Fog hive and base counts
+  - Additional CSV fields include the total planet count, counts by planet type, and the count of planets without liquid
+- Star level
+  - Star number, name, type, distance from the starting star, and Dyson sphere luminosity and radius
+  - System-wide vein cluster counts, mineral reserves, crude oil seep rate, and gas collection rates
+  - Counts of planets with water or sulfuric acid oceans
+  - Dark Fog hive and base counts
+  - Additional CSV fields include the star's 3D coordinates, Chinese and English names, total planet count, and the count of planets without liquid
+- Planet level
+  - Planet name, type, traits, Fully Enclosed or Full Reception status, orbital radius, and axial tilt
+  - On solid planets, vein cluster counts and reserves, crude oil seep rate, ocean type (water or sulfuric acid), and Dark Fog base count
+  - On solid planets, wind and solar energy utilization, percentage of constructible area, and latitude thresholds for continuous Dyson sphere reception with and without a lens
+  - On gas planets, collection rates for hydrogen, deuterium, or fire ice
+  - Additional CSV fields include host star information, star and planet indices, Chinese and English names, and moon count
 
 ## Special Thanks
 
