@@ -1,32 +1,36 @@
-import PyInstaller.__main__
-import shutil
-import os
 import argparse
+import os
+import shutil
+
+import PyInstaller.__main__
 
 # 读取版本号
 parser = argparse.ArgumentParser(description="Build")
 parser.add_argument("--version", default="dev", help="Provide Version Startwith Vv")
 args = parser.parse_args()
 version = args.version
+raw = ""
 
-with open("config/config.py", "r+", encoding="utf-8") as f:
-    raw = f.read()
-    content = raw.replace("PLACEHOLDER_VERSION", version, 1)
-    f.seek(0)
-    f.write(content)
-    f.truncate()
+try:
+    with open("config/config.py", "r+", encoding="utf-8") as f:
+        raw = f.read()
+        content = raw.replace("PLACEHOLDER_VERSION", version, 1)
+        f.seek(0)
+        f.write(content)
+        f.truncate()
 
-PyInstaller.__main__.run(
-    [
-        "main.spec",
-        "--noconfirm",
-    ]
-)
-
-with open("config/config.py", "r+", encoding="utf-8") as f:
-    f.seek(0)
-    f.write(raw)
-    f.truncate()
+    PyInstaller.__main__.run(
+        [
+            "main.spec",
+            "--noconfirm",
+        ]
+    )
+finally:
+    if raw != "":
+        with open("config/config.py", "r+", encoding="utf-8") as f:
+            f.seek(0)
+            f.write(raw)
+            f.truncate()
 
 # 拷贝必要的文件到dist目录
 shutil.copy("README.md", os.path.join("dist", "戴森球计划种子搜索查看器", "README.md"))
