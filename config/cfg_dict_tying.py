@@ -234,6 +234,7 @@ class GUIConfig(BaseModel):
     max_thread: int = cpu_count()
     ui_scale_factor: float = 1.0
     language: str = "zh_CN"
+    theme: Literal["auto", "light", "dark"] = "auto"
     local_size: int = 256
     device_name: str = "cpu"
     max_gpu_worker: int = 4
