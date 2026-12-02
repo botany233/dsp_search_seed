@@ -23,7 +23,7 @@ from language import tr
 from logger import log
 
 from ..Compoents.combox import ResourceRateComboBox
-from ..Compoents.message_box import DarkFogMessageBox
+from GUI.dark_fog import edit_dark_fog
 from .formatter import save_seed_info
 
 
@@ -194,10 +194,9 @@ class ChoiceWindow(QFrame):
 
 
 class ExportWindow(MaskDialogBase):
-    def __init__(self, parent, selected_seeds, resource_index, dark_fog_settings):
+    def __init__(self, parent, selected_seeds, resource_index):
         super().__init__(parent)
         self.selected_seeds = selected_seeds
-        self.dark_fog_settings = dark_fog_settings
         self.worker = None
         self.cancelling = False
         self.setModal(True)
@@ -211,16 +210,10 @@ class ExportWindow(MaskDialogBase):
 
         self.left_dialog = ChoiceWindow(resource_index, self.widget)
         layout.addWidget(self.left_dialog)
-        self.left_dialog.dark_fog_button.clicked.connect(self._edit_dark_fog)
+        self.left_dialog.dark_fog_button.clicked.connect(lambda: edit_dark_fog(self))
         self.left_dialog.yesButton.clicked.connect(self._start_export)
         self.left_dialog.cancelButton.clicked.connect(self.reject)
         QApplication.instance().aboutToQuit.connect(self._stop_on_exit)
-
-    def _edit_dark_fog(self):
-        dialog = DarkFogMessageBox(self.dark_fog_settings, self)
-        if dialog.exec() == dialog.DialogCode.Accepted:
-            self.dark_fog_settings = dialog.selected_settings()
-        dialog.deleteLater()
 
     def _start_export(self):
         dir_path = QFileDialog.getExistingDirectory(self, tr("viewer.export.select_folder"))
@@ -233,7 +226,7 @@ class ExportWindow(MaskDialogBase):
         self.left_dialog.progressBar.setValue(0)
         self.worker = ExportThread(
             self, self.selected_seeds, self.left_dialog.resource_rate_combox.current_resource_index(),
-            self.dark_fog_settings, dir_path, cfg.config.csv.model_copy(deep=True), cfg.config.max_thread,
+            cfg.config.dark_fog.native_args(), dir_path, cfg.config.csv.model_copy(deep=True), cfg.config.max_thread,
         )
         self.worker.progress.connect(self._update_progress)
         self.worker.finished.connect(self._finish_export)

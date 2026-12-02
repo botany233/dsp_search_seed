@@ -9,6 +9,7 @@ from config import cfg
 from language import tr
 from logger import log
 
+from GUI.dark_fog import edit_dark_fog
 from .worker import SearchThread
 from .progress import UserLayout
 from .import_seed_info import ImportSeedInfo
@@ -125,6 +126,9 @@ class SearchInterface(QFrame):
         self.topLayout.addWidget(self.input_star_num_end)
         self.topLayout.addWidget(self.label_resource_rate)
         self.topLayout.addWidget(self.input_resource_rate)
+        self.dark_fog_button = PushButton(tr("viewer.dark_fog.button"))
+        self.dark_fog_button.clicked.connect(lambda: edit_dark_fog(self))
+        self.topLayout.addWidget(self.dark_fog_button)
         # self.topLayout.addWidget(self.label_batch_size)
         # self.topLayout.addWidget(self.input_batch_size)
         # self.topLayout.addWidget(self.label_thread_num)

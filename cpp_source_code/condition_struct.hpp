@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <pybind11/pybind11.h>
+#include "data_struct.hpp"
 
 namespace py = pybind11;
 
@@ -56,8 +57,17 @@ struct GalaxyMineralCondition {
 	std::array<std::uint64_t,14> veins_amount{};
 };
 
+// -1 is an open end. In particular [0,0] is a real constraint, not a wildcard.
+struct CountRange {
+	int minimum = -1;
+	int maximum = -1;
+	bool active() const { return minimum >= 0 || maximum >= 0; }
+	bool contains(int n) const { return n >= minimum && (maximum < 0 || n <= maximum); }
+};
+
 // 核心属性隐式 AND；普通集合中 satisfy_num 为最低数量，零自动满足。
 struct PlanetCondition {
+	CountRange bases;
 	std::uint16_t satisfy_num = 1;
 	std::uint16_t need_veins = 0;
 	std::uint32_t type = 0xFFFFFFFF;
@@ -71,6 +81,7 @@ struct PlanetCondition {
 };
 
 struct StarCondition {
+	CountRange hives;
 	std::uint16_t need_veins = 0;
 	bool need_veins_amount = false;
 	float distance = 1000.0f; // 距出生恒星的 LY 上限。
@@ -114,6 +125,8 @@ public:
 	std::vector<ConditionRef> core_conditions;
 	ConditionRef root;
 	std::uint16_t all_need_veins = 0;
+	bool needs_dark_fog = false;
+	SeedStruct fog_settings{0,0,0,true,4,0,4,2}; // Vanilla new game; only the generation parameters.
 
 	// 调用方须已初始化 Python，并在构造期间持有 GIL。
 	explicit ConditionManager(const std::string& galaxy_condition_json);

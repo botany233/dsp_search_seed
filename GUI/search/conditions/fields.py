@@ -193,6 +193,7 @@ class SettingsTreeLeave(QWidget):
         obj_name: str = "",
         description: str | None = None,
         display_title: str | None = None,
+        compact: bool = False,
     ):
         """
         Args:
@@ -204,7 +205,13 @@ class SettingsTreeLeave(QWidget):
         self.mainLayout = QHBoxLayout(self)
         self.mainLayout.setContentsMargins(0, 0, 0, 0)
         self.settingsButton = PushButton()
-        self.settingsButton.setIcon(FluentIcon.SETTING)
+        self.compact = compact
+        if compact:
+            # Keep the existing vein controls readable beside the Dark Fog column.
+            setFont(self.settingsButton, 12)
+            self.settingsButton.setToolTip(display_title or buttonText)
+        else:
+            self.settingsButton.setIcon(FluentIcon.SETTING)
         self.settingsButton.setText(buttonText)
         self.settingsButton.clicked.connect(self._createSettingsWindow)
         self.mainLayout.addWidget(self.settingsButton)
@@ -262,12 +269,12 @@ class SettingsTreeLeave(QWidget):
     def edited(self, value: bool):
         self._edited = value
         self.settingsButton.setProperty("edited", value)
-        if not value:
-            color = QColor("grey")
-            icon = FluentIcon.SETTING.colored(color, color)
-            self.settingsButton.setIcon(icon)
-        else:
-            self.settingsButton.setIcon(FluentIcon.SETTING)
+        if not self.compact:
+            if not value:
+                color = QColor("grey")
+                self.settingsButton.setIcon(FluentIcon.SETTING.colored(color, color))
+            else:
+                self.settingsButton.setIcon(FluentIcon.SETTING)
         self.settingsButton.style().unpolish(self.settingsButton)
         self.settingsButton.style().polish(self.settingsButton)
         self.settingsButton.update()
@@ -427,6 +434,7 @@ class PlanetTreeLeave(LeaveBase):
             config_obj=config_obj,
             config_key="veins_point_condition",
             items=VeinsName().model_dump(),
+            compact=True,
             obj_name="星球矿脉数量筛选",
             display_title=tr("search.condition_tree.settings.planet_veins_point_title"),
             description=tr("search.condition_tree.settings.planet_veins_point_description"),
@@ -436,6 +444,7 @@ class PlanetTreeLeave(LeaveBase):
             config_obj=config_obj,
             config_key="veins_amount_condition",
             items=VeinsName().model_dump(),
+            compact=True,
             obj_name="星球矿脉储量筛选",
             display_title=tr("search.condition_tree.settings.planet_veins_amount_title"),
             description=tr("search.condition_tree.settings.planet_veins_amount_description"),

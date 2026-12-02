@@ -14,6 +14,7 @@ from .fields import (
     ToolTipFilterWithEgg, moon_parent_planet_types, moon_parent_singularity,
     moon_planet_types, moon_singularity,
 )
+from .fog import FogTargetButton
 from ... import planet_types, singularity
 from ...dsp_icons import AppIcons
 from config import cfg
@@ -140,6 +141,8 @@ class StarTreeWidgetItem(TreeWidgetItem):
         self.leaf = StarTreeLeave(config_obj=self.config_obj)
         self.root.setItemWidget(self, 1, self.leaf)
         self.leaf.load_config()
+        self.fogButton = FogTargetButton(self.config_obj, isinstance(self.config_obj, StarCondition))
+        self.root.setItemWidget(self, 3, self.fogButton)
 
         self.manageButtons = TreeWidgetLeave()
         self.root.setItemWidget(self, 2, self.manageButtons)
@@ -172,6 +175,8 @@ class PlanetTreeWidgetItem(TreeWidgetItem):
         self.leaf = PlanetTreeLeave(config_obj=self.config_obj)
         self.root.setItemWidget(self, 1, self.leaf)
         self.leaf.load_config()
+        self.fogButton = FogTargetButton(self.config_obj, isinstance(self.config_obj, StarCondition))
+        self.root.setItemWidget(self, 3, self.fogButton)
 
         self.manageButtons = TreeWidgetLeave()
         self.root.setItemWidget(self, 2, self.manageButtons)
@@ -231,6 +236,8 @@ class MoonTreeWidgetItem(TreeWidgetItem):
         self.leaf = PlanetTreeLeave(config_obj=self.config_obj)
         self.root.setItemWidget(self, 1, self.leaf)
         self.leaf.load_config()
+        self.fogButton = FogTargetButton(self.config_obj, isinstance(self.config_obj, StarCondition))
+        self.root.setItemWidget(self, 3, self.fogButton)
 
         self.manageButtons = TreeWidgetLeave()
         self.root.setItemWidget(self, 2, self.manageButtons)
@@ -265,9 +272,10 @@ class SortTree(TreeWidget):
         self.setHeaderHidden(False)
         self.setEditTriggers(TreeWidget.NoEditTriggers)  # 先禁用自动编辑
         self.setUniformRowHeights(True)
-        self.setColumnCount(3)
+        self.setColumnCount(4)
 
-        self.setHeaderLabels([tr("search.condition_tree.headers.name"), tr("search.condition_tree.headers.condition"), tr("search.condition_tree.headers.manage")])
+        self.setHeaderLabels([tr("search.condition_tree.headers.name"), tr("search.condition_tree.headers.condition"),
+                              tr("search.condition_tree.headers.manage"), tr("search.fog.column")])
 
         header = self.header()
         header.setStretchLastSection(False)  # 最后一列拉伸
@@ -275,7 +283,13 @@ class SortTree(TreeWidget):
         header.setSectionResizeMode(1, QHeaderView.Stretch)
         header.setSectionResizeMode(2, QHeaderView.Fixed)
 
-        self.setColumnWidth(0, 201)
+        header.setSectionResizeMode(3, QHeaderView.Interactive)
+        header.moveSection(3, 2)  # Keep Manage on the right, as before.
+        # Fluent tree cells have side insets in addition to the button's own padding.
+        longest = max(self.fontMetrics().horizontalAdvance(f"{tr('search.fog.' + key)} ≥65535")
+                      for key in ("hive_short", "base_short"))
+        self.setColumnWidth(3, max(longest + 56, self.fontMetrics().horizontalAdvance(tr("search.fog.column")) + 30))
+        self.setColumnWidth(0, 168)
         self.setColumnWidth(1, 575)
         self.setColumnWidth(2, 90)
 

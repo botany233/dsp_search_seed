@@ -16,7 +16,7 @@ from .Compoents import (
 from .sort_seed import SortThread
 from .seed_list import SeedList
 from .export.dialog import ExportWindow
-from .Compoents.message_box import DARK_FOG_FIELDS, DarkFogMessageBox
+from GUI.dark_fog import dark_fog_signals, dark_fog_summary, edit_dark_fog
 
 class ViewerInterface(QFrame):
     def __init__(self, parent=None):
@@ -26,7 +26,6 @@ class ViewerInterface(QFrame):
         self.max_buffer = 100
 
         self.current_select = None
-        self.dark_fog_settings = (False, 4, 0, 4, 2)
         # 原生队列按提交顺序返回，结果本身没有黑雾档位。
         self.pending_seeds = {}
         self.get_data_manager = GetDataQueue(32)
@@ -42,6 +41,7 @@ class ViewerInterface(QFrame):
         self.mainLayout.setStretch(1, 2)
         self.mainLayout.setStretch(2, 1)
         self.resource_rate_combo.currentIndexChanged.connect(self.__on_select_seed_change)
+        dark_fog_signals.changed.connect(self.__on_dark_fog_changed)
 
         self.sort_thread = SortThread(self)
         self.sort_thread.label_text.connect(self.progress_label.setText)
@@ -63,7 +63,7 @@ class ViewerInterface(QFrame):
         self.resource_rate_combo = ResourceRateComboBox(compact=True)
         resource_rate_layout.addWidget(self.resource_rate_combo, 1)
         self.dark_fog_button = PushButton(tr("viewer.dark_fog.button"))
-        self.dark_fog_button.clicked.connect(self.__edit_dark_fog)
+        self.dark_fog_button.clicked.connect(lambda: edit_dark_fog(self))
         resource_rate_layout.addWidget(self.dark_fog_button)
         self.leftLayout.addLayout(resource_rate_layout)
 
@@ -175,6 +175,7 @@ class ViewerInterface(QFrame):
         self.delete_button.setEnabled(False)
         self.add_button.setEnabled(False)
         self.sort_thread.end_flag = False
+        self.sort_thread.dark_fog_args = cfg.config.dark_fog.native_args()
         self.sort_thread.start()
 
     def __on_stop_button_clicked(self) -> None:
@@ -195,21 +196,12 @@ class ViewerInterface(QFrame):
         self.seed_scroll.do_sort(self.sort_order_switch.isChecked())
         self.progress_label.setText(tr("viewer.progress.completed"))
 
-    def __edit_dark_fog(self) -> None:
-        dialog = DarkFogMessageBox(self.dark_fog_settings, self)
-        if dialog.exec() == QDialog.Accepted:
-            self.dark_fog_settings = dialog.selected_settings()
-            self.__update_dark_fog_summary()
-            self.__on_select_seed_change()
-        dialog.deleteLater()
+    def __on_dark_fog_changed(self) -> None:
+        self.__update_dark_fog_summary()
+        self.__on_select_seed_change()
 
     def __update_dark_fog_summary(self) -> None:
-        combat, *indices = self.dark_fog_settings
-        if not combat:
-            self.dark_fog_summary.setText(tr("viewer.dark_fog.peace"))
-            return
-        rates = [f"{tr(label)} {values[index]}%" for (label, values), index in zip(DARK_FOG_FIELDS, indices)]
-        self.dark_fog_summary.setText("\n".join([" · ".join(rates[:2]), " · ".join(rates[2:])]))
+        self.dark_fog_summary.setText(dark_fog_summary(cfg.config.dark_fog))
 
     def __on_select_seed_change(self) -> None:
         select_seed = self.seed_scroll.get_select_seed()
@@ -222,7 +214,7 @@ class ViewerInterface(QFrame):
 
         seed_id, star_num = select_seed[0]
         resource_index = self.resource_rate_combo.current_resource_index()
-        key = (seed_id, star_num, resource_index, *self.dark_fog_settings)
+        key = (seed_id, star_num, resource_index, *cfg.config.dark_fog.native_args())
         if self.current_select == key:
             return
         self.current_select = key
@@ -268,7 +260,7 @@ class ViewerInterface(QFrame):
 
     def __export_selected_seed_info(self, selected_seeds: list) -> None:
         window = ExportWindow(
-            self, selected_seeds, self.resource_rate_combo.current_resource_index(), self.dark_fog_settings,
+            self, selected_seeds, self.resource_rate_combo.current_resource_index(),
         )
         window.show()
 

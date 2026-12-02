@@ -49,6 +49,8 @@ class SearchThread(QThread):
             else:
                 galaxy_condition = config_to_advanced_condition(gui_cfg.condition)
             galaxy_condition = change_condition_legal(galaxy_condition)
+            # This snapshot is shared by all native workers, not by a later search or the viewer.
+            galaxy_condition["dark_fog"] = task_config.dark_fog.native_args()
             save_name = shared_cfg.save_name + ".csv"
             max_thread = task_config.max_thread
             quick = shared_cfg.quick_check
@@ -68,6 +70,12 @@ class SearchThread(QThread):
         finally:
             self.mutex.unlock()
             SearchMessages.searchEnd.emit()
+
+    def _write_result_rows(self, save_name, start_date_time, results):
+        with open(save_name, "a", encoding="utf-8") as f:
+            f.write(f"#search seed time {start_date_time}\n")
+            f.write("#dark_fog " + self.task_config.dark_fog.model_dump_json() + "\n")
+            f.writelines(f"{seed.seed_id}, {seed.star_num}\n" for seed in results)
 
     def precise_search(self,
                 galaxy_condition: dict,
@@ -120,9 +128,7 @@ class SearchThread(QThread):
             last_result = results[-1]
             SearchMessages.new_find_seed.emit(len(results), last_result.seed_id, last_result.star_num)
 
-        with open(save_name, "a", encoding="utf-8") as f:
-            f.write(f"#search seed time {start_date_time}\n")
-            f.writelines(map(lambda x: f"{x.seed_id}, {x.star_num}\n", results))
+        self._write_result_rows(save_name, start_date_time, results)
 
     def range_search(self,
                galaxy_condition: dict,
@@ -178,6 +184,4 @@ class SearchThread(QThread):
             last_result = results[-1]
             SearchMessages.new_find_seed.emit(len(results), last_result.seed_id, last_result.star_num)
 
-        with open(save_name, "a", encoding="utf-8") as f:
-            f.write(f"#search seed time {start_date_time}\n")
-            f.writelines(map(lambda x: f"{x.seed_id}, {x.star_num}\n", results))
+        self._write_result_rows(save_name, start_date_time, results)

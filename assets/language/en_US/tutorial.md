@@ -104,6 +104,13 @@ Unchecking a bond condition makes the entire condition count as passed.
 
 ### Settings Shared by Both Modes
 
+#### Search by Initial Dark Fog Counts
+Open Dark Fog Settings on the search page and select the same settings as your new game. Choose Hives on a star row for that system's initial space hives, or Bases on a planet or moon row for initial ground bases. Each ground base corresponds to a relay assigned to that planet. The count can be exactly, at least, at most, or unrestricted; Exactly 0 is not Any.
+
+For example, to find a starting system with one hive and one base on the starting planet, set the star's Max Distance to 0 and Hives to Exactly 1. Add a planet condition directly under that star, with no child conditions, set its type to Mediterranean and Bases to Exactly 1. Remove any unrelated sample conditions and moons first. Two independent galaxy-wide conditions could match different systems instead.
+
+Both counts are zero when Dark Fog is off. Passive Dark Fog is not the same as turning it off. Quick and Standard modes use the same Dark Fog counts.
+
 #### Saving Search Results
 Results are stored as `.csv` files and can be viewed with Excel or WPS. Each row is a seed, including seed ID and star count but not resource rate, and is compatible with [DspFindSeed](https://github.com/Xinyuell/DspFindSeed). The file name can be configured at the bottom. The save location is the program's root directory.
 

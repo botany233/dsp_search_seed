@@ -92,6 +92,8 @@ def config_to_star_condition(star_cfg: StarCondition) -> dict:
         "planets": [config_to_planet_condition(planet_cfg) for planet_cfg in star_cfg.planet_condition],
     }
     if star_cfg.checked:
+        if (bounds := star_cfg.fog.count_range()) is not None:
+            star_condition["hives"] = bounds
         if (veins_point := get_veins_dict(star_cfg.veins_point_condition)):
             star_condition["veins_point"] = veins_point
         if (veins_amount := get_veins_dict(star_cfg.veins_amount_condition)):
@@ -111,6 +113,8 @@ def config_to_planet_condition(planet_cfg: PlanetCondition) -> dict:
         "moons": [config_to_planet_condition(moon_cfg) for moon_cfg in planet_cfg.moon_conditions]
     }
     if planet_cfg.checked:
+        if (bounds := planet_cfg.fog.count_range()) is not None:
+            planet_condition["bases"] = bounds
         if (veins_point := get_veins_dict(planet_cfg.veins_point_condition)):
             planet_condition["veins_point"] = veins_point
         if (veins_amount := get_veins_dict(planet_cfg.veins_amount_condition)):

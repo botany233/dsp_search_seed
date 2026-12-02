@@ -33,7 +33,8 @@ static uint16_t missing_veins(const Condition& condition,const Points& points,co
 	return mask;
 }
 
-static bool check_star_level_1(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
+// These tests must use the same candidate on every stage (including NOT and bond endpoints).
+static bool check_star_fields(StarClassSimple& star,const StarCondition& sc) {
 	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
 		return false;
 	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
@@ -41,21 +42,29 @@ static bool check_star_level_1(StarClassSimple& star,const StarCondition& sc,con
 		star.galaxy->ensure_star_position();
 	if(sc.distance < star.distance)
 		return false;
-	return true;
+	return !sc.hives.active() || sc.hives.contains(star.galaxy->fog->hives(star.index));
 }
 
-static bool check_planet_level_2(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
+static bool check_star_level_1(StarClassSimple& star,const StarCondition& sc,const ConditionManager&) {
+	return check_star_fields(star,sc);
+}
+
+static bool check_planet_fields(PlanetClassSimple& planet,const PlanetCondition& condition) {
 	if((condition.singularity & planet.singularity) != condition.singularity)
 		return false;
 	if(condition.dsp_level || condition.type != 0xFFFFFFFF || condition.need_veins) {
 		planet.ensure_theme();
-		if(condition.dsp_level > planet.dsp_level)
-			return false;
-		if(!(condition.type & planet.type_mask))
-			return false;
-		if((planet.vein_mask & condition.need_veins) != condition.need_veins)
+		if(condition.dsp_level > planet.dsp_level || !(condition.type & planet.type_mask)
+			|| (planet.vein_mask & condition.need_veins) != condition.need_veins)
 			return false;
 	}
+	return !condition.bases.active() || condition.bases.contains(planet.type == EPlanetType::Gas ? 0 :
+		planet.star->galaxy->fog->bases(planet.star->index,planet.index));
+}
+
+static bool check_planet_level_2(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
+	if(!check_planet_fields(planet,condition))
+		return false;
 	// 二级只判断主题与结构，矿点、矿量条件留到后续级别。
 	for(std::size_t i=0;i<condition.moons.count;++i) {
 		const PlanetCondition& moon = manager.planets[manager.references[condition.moons.begin+i].index];
@@ -66,12 +75,7 @@ static bool check_planet_level_2(PlanetClassSimple& planet,const PlanetCondition
 }
 
 static bool check_star_level_2(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
-	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
-		return false;
-	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
-	if(sc.distance < 999.0f && sc.distance > 0.0f && star.index != 0)
-		star.galaxy->ensure_star_position();
-	if(sc.distance < star.distance)
+	if(!check_star_fields(star,sc))
 		return false;
 	if(sc.need_veins) {
 		star.ensure_themes();
@@ -90,17 +94,8 @@ static bool check_star_level_2(StarClassSimple& star,const StarCondition& sc,con
 }
 
 static bool check_planet_level_3(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
-	if((condition.singularity & planet.singularity) != condition.singularity)
+	if(!check_planet_fields(planet,condition))
 		return false;
-	if(condition.dsp_level || condition.type != 0xFFFFFFFF || condition.need_veins) {
-		planet.ensure_theme();
-		if(condition.dsp_level > planet.dsp_level)
-			return false;
-		if(!(condition.type & planet.type_mask))
-			return false;
-		if((planet.vein_mask & condition.need_veins) != condition.need_veins)
-			return false;
-	}
 	// 先检查卫星，避免为已经不满足结构条件的母星生成地形。
 	for(std::size_t i=0;i<condition.moons.count;++i) {
 		const PlanetCondition& moon = manager.planets[manager.references[condition.moons.begin+i].index];
@@ -116,12 +111,7 @@ static bool check_planet_level_3(PlanetClassSimple& planet,const PlanetCondition
 }
 
 static bool check_star_level_3(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
-	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
-		return false;
-	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
-	if(sc.distance < 999.0f && sc.distance > 0.0f && star.index != 0)
-		star.galaxy->ensure_star_position();
-	if(sc.distance < star.distance)
+	if(!check_star_fields(star,sc))
 		return false;
 	if(sc.need_veins) {
 		star.ensure_themes();
@@ -152,17 +142,8 @@ static bool check_star_level_3(StarClassSimple& star,const StarCondition& sc,con
 }
 
 static bool check_planet_level_4(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
-	if((condition.singularity & planet.singularity) != condition.singularity)
+	if(!check_planet_fields(planet,condition))
 		return false;
-	if(condition.dsp_level || condition.type != 0xFFFFFFFF || condition.need_veins) {
-		planet.ensure_theme();
-		if(condition.dsp_level > planet.dsp_level)
-			return false;
-		if(!(condition.type & planet.type_mask))
-			return false;
-		if((planet.vein_mask & condition.need_veins) != condition.need_veins)
-			return false;
-	}
 	// 先检查卫星，避免为已经不满足结构条件的母星生成地形。
 	for(std::size_t i=0;i<condition.moons.count;++i) {
 		const PlanetCondition& moon = manager.planets[manager.references[condition.moons.begin+i].index];
@@ -181,12 +162,7 @@ static bool check_planet_level_4(PlanetClassSimple& planet,const PlanetCondition
 }
 
 static bool check_star_level_4(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
-	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
-		return false;
-	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
-	if(sc.distance < 999.0f && sc.distance > 0.0f && star.index != 0)
-		star.galaxy->ensure_star_position();
-	if(sc.distance < star.distance)
+	if(!check_star_fields(star,sc))
 		return false;
 	if(sc.need_veins) {
 		star.ensure_themes();
@@ -528,6 +504,12 @@ bool check_seed(const SeedStructSimple& seed,const ConditionManager& conditions,
 	workspace.bond_positions2.clear();
 	workspace.vein_candidates.clear();
 	workspace.galaxy.init(seed);
+	workspace.galaxy.fog = nullptr;
+	if(conditions.needs_dark_fog) {
+		if(!workspace.fog) workspace.fog = std::make_unique<FogSearchCache>();
+		workspace.fog->reset(conditions.fog_settings,seed);
+		workspace.galaxy.fog = workspace.fog.get();
+	}
 	ResultManager& results = workspace.results;
 	for(int level=1;level<=(quick ? 3 : 4);level++) {
 		if(level == 2)

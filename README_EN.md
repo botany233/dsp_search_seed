@@ -33,6 +33,8 @@ Advanced Mode:
 - Basic Mode: Conditions follow the galaxy, star, planet, and moon hierarchy. The galaxy can also contain planet conditions directly. Child conditions are combined with AND. Unchecking a condition disables only its own filter fields; its child conditions still apply. Unchecking the galaxy condition only disables galaxy mineral filters. Save Invalid Seeds inverts the final result of the entire set of conditions.
 - Advanced Mode: Logic groups combine conditions using All, Any, At least N, or NOT, and can be nested. Galaxy mineral conditions and bond conditions can also be added. Unchecking a logic group, galaxy mineral condition, or bond condition makes that entire item count as passed, including toward the parent group's number of passing children. Star and planet checkboxes follow the same rules as Basic Mode.
 - Switching Modes: Select Basic Mode or Advanced Mode at the top. Each saves its own conditions without automatic conversion; searches use the currently selected mode.
+- Initial Dark Fog: Choose the game's starting settings under Dark Fog Settings. In the Initial Dark Fog column, select Hives on a star row or Bases on a planet or moon row. Choose Exactly, At least, or At most. Exactly 0 matches an empty target; Any disables the count filter. To match a planet in the same system as a hive condition, place its condition under that star. Set the star's Max Distance to 0 to restrict the search to the starting system, or choose Mediterranean as the planet type to target the starting planet.
+- Counts describe the start of a new game: one assigned relay per planetary base, excluding idle relays and later expansion. All counts are zero in peaceful mode; gas giants have no bases. Quick Mode does not approximate Dark Fog counts. The searcher and viewer share difficulty settings; edits do not change a running or paused search.
 - Range Search / Precise Search: Range Search iterates over the configured seed ID and star count range. Precise Search performs a secondary search on an imported CSV file and automatically deduplicates the seeds. Both condition editing modes support these search ranges.
 - Condition Optimization: Besides the Quick/Standard Mode setting, search conditions also significantly affect search speed. For specific reasons and related data, please refer to the in-app tutorial interface.
 - Storage Format: Saves as `.csv` files. Each line represents one seed: `Seed ID, Star Count`, compatible with [DspFindSeed](https://github.com/Xinyuell/DspFindSeed).
@@ -62,6 +64,7 @@ For detailed instructions and examples, see the in-app tutorial or the [English 
   - Star Type: Multi-select allowed
   - Minimum Luminosity
   - Maximum Distance: Input 0 for the starter star system
+  - Initial Dark Fog space hive count
   - Match Count: Number of stars/star systems that need to meet the condition
   - Minimum count of 14 vein types: Unipolar Magnets only appear on Neutron Stars and Black Holes
   - Minimum yield of 14 vein types
@@ -71,6 +74,7 @@ For detailed instructions and examples, see the in-app tutorial or the [English 
   - Liquid
   - Fully Enclosed: Global ray receivers can achieve 100% continuous reception without lenses (planet is entirely within the Dyson Sphere radius). A star system can have at most one such planet.
   - Full Reception: Global ray receivers can achieve 100% continuous reception with lenses (planet is inside the ionosphere radius constraint). A star system can have at most two such planets.
+  - Initial Dark Fog ground base count (one per relay assigned to the planet)
   - Match Count: Number of planets that need to meet the condition
   - Minimum count of 14 vein types
   - Minimum yield of 14 vein types

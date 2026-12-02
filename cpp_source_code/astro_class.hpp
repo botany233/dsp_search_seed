@@ -37,6 +37,7 @@ enum EVeinsState : uint8_t {
 
 class StarClassSimple;
 class GalaxyClassSimple;
+class FogSearchCache;
 
 // 行星直接持有基础信息和一组资源，通过状态位标记资源的生成情况。
 class PlanetClassSimple
@@ -157,6 +158,7 @@ public:
 	bool is_rare_resource;
 	bool is_infinite_resource;
 	bool is_gen_position;
+	FogSearchCache* fog = nullptr; // Non-owning; the search worker owns it for this seed.
 	int generated_planets;
 	int seed;
 	int starCount;

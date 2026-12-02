@@ -1,14 +1,24 @@
 #include "condition_struct.hpp"
+#include "defines.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
+#include <tuple>
 #include <pybind11/stl.h>
 
 namespace {
 constexpr std::size_t max_index = std::numeric_limits<std::uint16_t>::max();
 constexpr std::uint32_t liquid_masks[] = {0xFFFFFFFF,0x00025c51,0x00000200};
+
+CountRange read_count_range(const py::dict& condition,const char* key) {
+	if(!condition.contains(key)) return {};
+	const auto bounds = condition[key].cast<std::array<int,2>>();
+	if(bounds[0] < -1 || bounds[1] < -1 || (bounds[1] >= 0 && bounds[0] > bounds[1]))
+		throw std::invalid_argument("Invalid Dark Fog count range");
+	return {bounds[0],bounds[1]};
+}
 
 template<class T>
 void set_need_veins(T& condition) {
@@ -122,6 +132,15 @@ ConditionManager::ConditionManager(const std::string& galaxy_condition_json)
 	: ConditionManager(py::module_::import("json").attr("loads")(galaxy_condition_json).cast<py::dict>()) {}
 
 ConditionManager::ConditionManager(const py::dict& galaxy_condition_dict) {
+	if(galaxy_condition_dict.contains("dark_fog")) {
+		const auto [combat,colonize,density,growth,speed] = galaxy_condition_dict["dark_fog"].cast<
+			std::tuple<bool,unsigned,unsigned,unsigned,unsigned>>();
+		if(colonize >= std::size(dark_fog_initial_colonize_rates) || density >= std::size(dark_fog_max_density_rates)
+			|| growth >= std::size(dark_fog_initial_growth_rates) || speed >= std::size(dark_fog_growth_speed_factors))
+			throw std::invalid_argument("Invalid Dark Fog difficulty index");
+		fog_settings = SeedStruct(0,0,0,combat,static_cast<uint8_t>(colonize),static_cast<uint8_t>(density),
+			static_cast<uint8_t>(growth),static_cast<uint8_t>(speed));
+	}
 	root = handle_condition_dict(galaxy_condition_dict);
 	std::unordered_map<std::uint32_t,std::uint16_t> indices;
 	collect_core_conditions(*this,root,indices);
@@ -190,6 +209,8 @@ static std::uint8_t get_ref_level(const ConditionManager& manager,const Conditio
 
 ConditionRef ConditionManager::add_star_condition(const py::dict& condition) {
 	StarCondition new_condition;
+	new_condition.hives = read_count_range(condition,"hives");
+	needs_dark_fog |= new_condition.hives.active();
 	new_condition.distance = condition["distance"].cast<float>();
 	new_condition.dyson_lumino = condition["dyson_lumino"].cast<float>();
 	new_condition.type = condition["type"].cast<std::uint32_t>();
@@ -217,6 +238,8 @@ ConditionRef ConditionManager::add_star_condition(const StarCondition& condition
 
 ConditionRef ConditionManager::add_planet_condition(const py::dict& condition) {
 	PlanetCondition new_condition;
+	new_condition.bases = read_count_range(condition,"bases");
+	needs_dark_fog |= new_condition.bases.active();
 	new_condition.type = condition["type"].cast<std::uint32_t>();
 	const int liquid = condition["liquid"].cast<int>();
 	if(liquid < 0 || liquid > 2)

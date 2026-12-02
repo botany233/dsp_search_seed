@@ -3,11 +3,13 @@
 #include "data_struct.hpp"
 
 #include "astro_class.hpp"
+#include "fog_search.hpp"
 #include "src/max_flow.hpp"
 
 // 每个搜索线程独占；跨种子保留缓冲容量，不保留结果或候选对象引用。
 struct WorkSpace {
 	GalaxyClassSimple galaxy;
+	std::unique_ptr<FogSearchCache> fog;
 	ResultManager results{0};
 	std::vector<int> vein_candidates;
 	std::vector<VectorLF3> bond_positions1;

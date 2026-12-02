@@ -69,6 +69,19 @@
         }
     },
     "search": {
+        "fog": {
+            "column": "初始黑雾",
+            "hive_short": "巢穴",
+            "base_short": "基地",
+            "hives": "初始太空巢穴",
+            "bases": "初始地面基地 / 中继站",
+            "any": "不限",
+            "eq": "等于",
+            "ge": "至少",
+            "le": "至多",
+            "base_tip": "只统计开局分配到这颗星球的中继站，每座地面基地对应一座；气态行星为 0。",
+            "hive_tip": "只统计这个恒星系在开局时已有的太空巢穴。"
+        },
         "advanced": {
             "logic": "逻辑组",
             "star": "恒星条件",
@@ -220,18 +233,39 @@
             "export_selected": "导出选中种子"
         },
         "dark_fog": {
-            "title": "黑雾设置",
+            "title": "黑雾开局设置",
             "button": "黑雾设置",
-            "mode": "模式",
-            "peace": "和平模式",
-            "combat": "战斗模式",
-            "initial_colonize": "初始殖民",
-            "max_density": "最大密度",
-            "initial_growth": "初始成长",
-            "growth_speed": "成长速度",
+            "shared": "搜索、查看和导出共用这套设置。",
+            "peace": "关闭黑雾",
+            "combat": "开启黑雾",
+            "aggressiveness": "黑雾攻击性",
+            "aggression": {
+                "dummy": "活靶子",
+                "passive": "被动",
+                "torpid": "消极",
+                "normal": "正常",
+                "sharp": "敏锐",
+                "rampage": "狂暴"
+            },
+            "initial_level": "初始等级",
+            "initial_growth": "初始生长情况",
+            "initial_colonize": "初始占领情况",
+            "max_density": "最大黑雾密度",
+            "growth_speed_factor": "黑雾生长速度",
+            "power_threat_factor": "电力威胁系数",
+            "battle_threat_factor": "战斗威胁系数",
+            "battle_exp_factor": "战斗经验系数",
+            "difficulty": "当前难度系数：{value}",
+            "reset": "恢复游戏默认值",
+            "aggressiveness_hint": "「被动」只在受到攻击时反击；「活靶子」不会还击。两者都不同于关闭黑雾。",
+            "initial_colonize_hint": "设为 1% 时，除黑洞外的恒星系没有初始巢穴；黑洞仍至少有一座。",
+            "initial_growth_hint": "设为 0% 时，开局没有地面基地，但仍可能有太空巢穴。",
+            "count_hint": "初始占领和最大密度影响开局巢穴数量。地面基地还与初始生长和生长速度有关。「被动」和「活靶子」不移除巢穴或基地。",
+            "peace_hint": "关闭黑雾后，所有恒星系的初始巢穴和地面基地数量均为 0。",
             "apply": "应用",
-            "nests": "{count}黑雾巢穴",
-            "bases": "{count}黑雾基地"
+            "nests": "初始巢穴：{count}",
+            "bases": "初始基地：{count}",
+            "base_hint": "初始基地按开局分配至行星的中继站计数，每个中继站对应一座基地。气态行星没有地面基地。"
         },
         "manual_add": {
             "title": "手动添加种子",

@@ -1127,6 +1127,9 @@ public:
         }
     }
 
+	// 先按恒星顺序确定行星主题和出生星球，再按需生成目标恒星系的中继站。
+	void CreatePlanetLayout();
+	void CreateInitialRelays(StarClass& star);
 	void CreatePlanets();
     void MyGenerateVeins(const StarClass& star, PlanetClass& planet)
     {

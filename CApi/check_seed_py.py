@@ -5,7 +5,7 @@ from multiprocessing import cpu_count
 
 from .search_seed import (
     GalaxyData, PlanetData, SeedStructSimple, StarData,
-    do_init_c, get_galaxy_data_fast_c, set_device_id_c,
+    SeedStruct, do_init_c, get_galaxy_data_c, get_galaxy_data_fast_c, set_device_id_c,
 )
 from .max_flow import MaxFlowGraph
 
@@ -26,7 +26,13 @@ def check_count_py(candidates, condition: dict, check) -> bool:
     return False
 
 
+def in_count_range(count, bounds):
+    return bounds is None or (count >= bounds[0] and (bounds[1] < 0 or count <= bounds[1]))
+
+
 def check_planet_py(planet_data: PlanetData, planet_condition: dict) -> bool:
+    if not in_count_range(planet_data.base_num, planet_condition.get("bases")):
+        return False
     if planet_condition["dsp_level"] > planet_data.dsp_level:
         return False
     if ((1 << planet_data.type_id) & planet_condition["type"]) == 0:
@@ -43,6 +49,8 @@ def check_planet_py(planet_data: PlanetData, planet_condition: dict) -> bool:
 
 
 def check_star_py(star_data: StarData, star_condition: dict) -> bool:
+    if not in_count_range(star_data.nest_num, star_condition.get("hives")):
+        return False
     if ((1 << star_data.type_id) & star_condition["type"]) == 0:
         return False
     # 与 C++ 条件转换一致，先将距离和光度阈值舍入到 float32。
@@ -139,7 +147,18 @@ def check_galaxy_py(galaxy_data: GalaxyData, galaxy_condition: dict) -> bool:
 def check_seed_py(seed: SeedStructSimple, galaxy_condition: dict, quick: bool) -> bool:
     """检查经过 change_condition_legal 处理的条件字典，不修改输入。"""
     # 标准模式必须用真实资源求值，不能用快速上界的布尔结果否决 NOT 等逻辑。
-    galaxy_data = get_galaxy_data_fast_c(seed, quick)
+    def uses_fog(value):
+        if isinstance(value, dict):
+            return "hives" in value or "bases" in value or any(uses_fog(v) for v in value.values())
+        if isinstance(value, list):
+            return any(uses_fog(v) for v in value)
+        return False
+
+    if uses_fog(galaxy_condition):
+        settings = galaxy_condition.get("dark_fog", (True, 4, 0, 4, 2))
+        galaxy_data = get_galaxy_data_c(SeedStruct(seed.seed_id, seed.star_num, seed.resource_index, *settings), quick)
+    else:
+        galaxy_data = get_galaxy_data_fast_c(seed, quick)
     return check_galaxy_py(galaxy_data, galaxy_condition)
 
 

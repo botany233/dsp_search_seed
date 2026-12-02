@@ -1,7 +1,11 @@
-from pydantic import BaseModel, Field, field_validator
+import logging
+
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 from multiprocessing import cpu_count
+
+from .dark_fog import DarkFogSettings
 
 class VeinsName(BaseModel):
     iron: str = "铁"
@@ -35,6 +39,25 @@ class VeinsCondition(BaseModel):
     bamboo_shoot_crystal: int = 0
     monopolar_magnet: int = 0
 
+class FogTarget(BaseModel):
+    # Zero is a valid count. Only the comparison mode disables the filter.
+    mode: Literal["any", "eq", "ge", "le"] = "any"
+    count: int = Field(default=0, ge=0, le=65535)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def validate_saved_target(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            logging.getLogger(__name__).warning("Invalid saved Dark Fog target; resetting this filter to Any")
+            return handler({})
+
+    def count_range(self) -> tuple[int, int] | None:
+        return {"any": None, "eq": (self.count, self.count),
+                "ge": (self.count, -1), "le": (-1, self.count)}[self.mode]
+
+
 class PlanetCondition(BaseModel):
     custom_name: str = "星球条件"
     checked: bool = True
@@ -47,6 +70,7 @@ class PlanetCondition(BaseModel):
 
     dsp_level: str = "无限制"
     satisfy_num: int = 1
+    fog: FogTarget = Field(default_factory=FogTarget)
 
     veins_point_condition: VeinsCondition = Field(default_factory=VeinsCondition)
     veins_amount_condition: VeinsCondition = Field(default_factory=VeinsCondition)
@@ -62,6 +86,7 @@ class StarCondition(BaseModel):
     lumino_level: float = 0.0
     distance_level: float = -1.0
     satisfy_num: int = 1
+    fog: FogTarget = Field(default_factory=FogTarget)
 
     veins_point_condition: VeinsCondition = Field(default_factory=VeinsCondition)
     veins_amount_condition: VeinsCondition = Field(default_factory=VeinsCondition)
@@ -227,6 +252,7 @@ class AdvancedSearchConfig(BaseModel):
 
 
 class GUIConfig(BaseModel):
+    dark_fog: DarkFogSettings = Field(default_factory=DarkFogSettings)
     condition_mode: Literal["basic", "advanced"] = "basic"
     shared_search: SharedSearchConfig = Field(default_factory=SharedSearchConfig)
     basic_search: BasicSearchConfig = Field(default_factory=BasicSearchConfig)

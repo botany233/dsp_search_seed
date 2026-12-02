@@ -23,6 +23,7 @@ class SortThread(QThread):
         self.quick_sort_switch = parent.quick_sort_switch
         self.resource_rate_combo = parent.resource_rate_combo
         self.end_flag = False
+        self.dark_fog_args = cfg.config.dark_fog.native_args()
 
     def terminate(self) -> None:
         self.end_flag = True
@@ -50,12 +51,13 @@ class SortThread(QThread):
             else:
                 get_data_manager = GetDataManager(max_thread, quick, 128)
             seed_type = SeedStructSimple if fast else SeedStruct
+            fog_args = () if fast else self.dark_fog_args
 
             data = self.seed_list.get_all_data()
             task_num = len(data)
             time_tag = perf_counter()
             for seed_id, star_num, _ in data:
-                get_data_manager.add_task(seed_type(seed_id, star_num, resource_index))
+                get_data_manager.add_task(seed_type(seed_id, star_num, resource_index, *fog_args))
 
                 if self.end_flag:
                     get_data_manager.shutdown()

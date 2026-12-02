@@ -54,6 +54,9 @@
     <ClInclude Include="check_seed_util.hpp">
       <Filter>头文件</Filter>
     </ClInclude>
+    <ClInclude Include="fog_search.hpp">
+      <Filter>头文件</Filter>
+    </ClInclude>
     <ClInclude Include="check_seed.hpp">
       <Filter>头文件</Filter>
     </ClInclude>

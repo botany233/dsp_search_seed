@@ -69,6 +69,19 @@
         }
     },
     "search": {
+        "fog": {
+            "column": "Initial Dark Fog",
+            "hive_short": "Hives",
+            "base_short": "Bases",
+            "hives": "Initial space hives",
+            "bases": "Initial bases / relays",
+            "any": "Any",
+            "eq": "Exactly",
+            "ge": "At least",
+            "le": "At most",
+            "base_tip": "Counts initial relays assigned to this planet, one per ground base. Gas giants have none.",
+            "hive_tip": "Counts space hives present in this system at the start."
+        },
         "advanced": {
             "logic": "Logic group",
             "star": "Star condition",
@@ -222,16 +235,37 @@
         "dark_fog": {
             "title": "Dark Fog Settings",
             "button": "Dark Fog",
-            "mode": "Mode",
-            "peace": "Peaceful Mode",
-            "combat": "Combat Mode",
-            "initial_colonize": "Initial Colonization",
-            "max_density": "Max Density",
+            "shared": "Search, viewer and export use the same settings.",
+            "peace": "Dark Fog Off",
+            "combat": "Dark Fog On",
+            "aggressiveness": "Aggressiveness",
+            "aggression": {
+                "dummy": "Dummy",
+                "passive": "Passive",
+                "torpid": "Torpid",
+                "normal": "Normal",
+                "sharp": "Sharp",
+                "rampage": "Rampage"
+            },
+            "initial_level": "Initial Level",
             "initial_growth": "Initial Growth",
-            "growth_speed": "Growth Speed",
+            "initial_colonize": "Initial Occupation",
+            "max_density": "Max Density",
+            "growth_speed_factor": "Growth Speed",
+            "power_threat_factor": "Power Threat Factor",
+            "battle_threat_factor": "Combat Threat Factor",
+            "battle_exp_factor": "Combat Experience Factor",
+            "difficulty": "Difficulty: {value}",
+            "reset": "Restore Game Defaults",
+            "aggressiveness_hint": "Passive forces only retaliate. Dummy forces never fight back. Neither setting turns off the Dark Fog.",
+            "initial_colonize_hint": "At 1%, only black hole systems start with hives. Each black hole still has at least one.",
+            "initial_growth_hint": "At 0%, there are no starting ground bases, but space hives can still be present.",
+            "count_hint": "Initial Occupation and Max Density affect starting hive counts. Initial Growth and Growth Speed also affect ground bases. Passive and Dummy do not remove hives or bases.",
+            "peace_hint": "With Dark Fog off, every system starts with zero hives and ground bases.",
             "apply": "Apply",
-            "nests": "{count} Initial Hives",
-            "bases": "{count} Initial Bases"
+            "nests": "Initial Hives: {count}",
+            "bases": "Initial Bases: {count}",
+            "base_hint": "Initial bases are counted from relays assigned to planets at the start, one per base. Gas giants have no ground bases."
         },
         "manual_add": {
             "title": "Add Seed Manually",

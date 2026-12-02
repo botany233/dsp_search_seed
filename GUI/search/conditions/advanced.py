@@ -30,7 +30,7 @@ class AdvancedTree(SortTree):
         self.editor = editor
         self.setUniformRowHeights(False)
         self.header().setSectionResizeMode(0, QHeaderView.Fixed)
-        self.setColumnWidth(0, 200)
+        self.setColumnWidth(0, 168)
         self.header().setSectionResizeMode(1, QHeaderView.Stretch)
         self.header().setSectionResizeMode(2, QHeaderView.Fixed)
         self.setColumnWidth(2, 90)

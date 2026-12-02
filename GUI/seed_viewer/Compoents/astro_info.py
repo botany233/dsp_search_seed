@@ -91,6 +91,11 @@ class InfoBase(QWidget):
         self.sub_title_layout.addWidget(self.sub_title_label)
         self.sub_title_layout.addWidget(self.sub_title_glow_label)
 
+        fog_label = CaptionLabel(" · ".join(dark_fog_counts(data, include_zero=True)))
+        fog_label.setToolTip(tr("viewer.dark_fog.base_hint"))
+        fog_label.setWordWrap(True)
+        self.main_layout.addWidget(fog_label)
+
         self.info_layout = QHBoxLayout()
 
         self.veins_V_layout = QVBoxLayout()
@@ -184,7 +189,7 @@ class GalaxyInfo(InfoBase):
         self.bottom_separator.hide()
         self.title_label.setText(tr("viewer.astro.galaxy_info"))
         star_count = tr("viewer.astro.star_count").format(star_num=data.star_num)
-        self.sub_title_label.setText(" ".join([star_count, *dark_fog_counts(data)]))
+        self.sub_title_label.setText(star_count)
 
         self.add_veins(get_veins_list(data.veins_point, data.veins_amount, data.gas_veins, data.liquid))
 
@@ -206,7 +211,7 @@ class StarInfo(InfoBase):
         self.title_label.setText(data.name_zhcn if cfg.config.name_language == "中文" else data.name_enus)
 
         star_type = tr_domain("star_types", data.type)
-        self.sub_title_label.setText(" ".join([star_type, *dark_fog_counts(data)]))
+        self.sub_title_label.setText(star_type)
 
         self.add_veins(get_veins_list(data.veins_point, data.veins_amount, data.gas_veins, data.liquid))
 
@@ -229,7 +234,6 @@ class PlanetInfo(InfoBase):
         elif data.dsp_level == 1:
             sub_title_text.append("全接收星")
         sub_title_text.extend(data.singularity_str)
-        sub_title_text.extend(dark_fog_counts(data))
         self.add_subtitle(sub_title_text)
 
         self.add_veins(get_veins_list(data.veins_point, data.veins_amount, data.gas_veins, data.liquid, data.is_gas))

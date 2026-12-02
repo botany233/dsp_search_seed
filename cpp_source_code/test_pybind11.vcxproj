@@ -170,6 +170,7 @@
   <ItemGroup>
     <ClInclude Include="astro_class.hpp" />
     <ClInclude Include="check_seed.hpp" />
+    <ClInclude Include="fog_search.hpp" />
     <ClInclude Include="check_seed_util.hpp" />
     <ClInclude Include="get_galaxy_data.hpp" />
     <ClInclude Include="condition_struct.hpp" />

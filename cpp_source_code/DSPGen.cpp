@@ -273,7 +273,7 @@ bool GalaxyClass::PlaceInitialRelay(SystemRandom& random,const Vector3& bias,flo
 	return false;
 }
 
-void GalaxyClass::CreatePlanets() {
+void GalaxyClass::CreatePlanetLayout() {
 	birthPlanetId = 0;
 	habitableCount = 0;
 	for(StarClass& star : stars) {
@@ -288,72 +288,80 @@ void GalaxyClass::CreatePlanets() {
 			}
 		}
 	}
-	if(!is_combat_mode)
+}
+
+void GalaxyClass::CreateInitialRelays(StarClass& star) {
+	for(PlanetClass& planet : star.planets)
+		planet.base_num = 0;
+	if(!is_combat_mode || star.nest_num == 0)
 		return;
 
 	const double build_speed = static_cast<double>(growth_speed_factor) / 2.0;
-	for(StarClass& star : stars) {
-		if(star.nest_num == 0)
-			continue;
-		struct RelayLandings {
-			std::vector<Vector3> positions;
-			Vector3 bias;
-			bool bias_ready = false;
-		};
-		std::vector<RelayLandings> landings(star.planets.size());
-		int hive_adjustment = 2 - star.nest_num;
-		hive_adjustment = std::max(hive_adjustment >= 0 ? hive_adjustment * 2 : (hive_adjustment - 2) / 2,-3);
-		const int planet_limit = std::max(star.maxHiveCount > 5 ? 12 - star.maxHiveCount : 7,1);
-		const double danger = 1.0 - star.safetyFactor;
-		const float growth = Mathf.Pow(static_cast<float>(danger),1.4f);
-		const float relay_factor = static_cast<float>((danger * 0.6f + 0.8f)
-			* (1.0 + 0.125f * (static_cast<double>(max_density) - 1.0)));
-		for(int hive_index = 0; hive_index < star.nest_num; ++hive_index) {
-			const int hive_seed = InitialHiveSeed(star.seed,hive_index);
-			int table_seed = hive_seed & 0xFFFF;
-			int ticks = 600 + static_cast<int>(static_cast<double>(growth) * 72000.0) + RandomTable::Integer(table_seed,600);
-			ticks = static_cast<int>(static_cast<double>(ticks) * initial_growth);
-			ticks = std::max(4,InitialGrowthToTicks(ticks,build_speed));
-			const int chances = TicksToBuildChances(ticks,build_speed);
-			const float matter = VirtualHiveMatterDemand(chances);
-			if(initial_fog_trace)
-				*initial_fog_trace << "H\t" << star.index << '\t' << hive_index << '\t' << hive_seed << '\t'
-					<< table_seed << '\t' << ticks << '\t' << chances << '\t' << FogBits(matter) << '\n';
-			const float relay_demand = static_cast<float>((static_cast<double>(matter) + 20.0) / 60.0 * relay_factor);
-			const int ceiling = Mathf.CeilToInt(relay_demand);
-			if(initial_fog_trace)
-				*initial_fog_trace << "Q\t" << FogBits(relay_demand) << '\t' << ceiling << '\n';
-			int quota = ceiling + ticks / 54000 + hive_adjustment;
-			const int relay_limit = (ticks - 300) / 600;
-			quota = std::min(quota,relay_limit);
+	struct RelayLandings {
+		std::vector<Vector3> positions;
+		Vector3 bias;
+		bool bias_ready = false;
+	};
+	std::vector<RelayLandings> landings(star.planets.size());
+	int hive_adjustment = 2 - star.nest_num;
+	hive_adjustment = std::max(hive_adjustment >= 0 ? hive_adjustment * 2 : (hive_adjustment - 2) / 2,-3);
+	const int planet_limit = std::max(star.maxHiveCount > 5 ? 12 - star.maxHiveCount : 7,1);
+	const double danger = 1.0 - star.safetyFactor;
+	const float growth = Mathf.Pow(static_cast<float>(danger),1.4f);
+	const float relay_factor = static_cast<float>((danger * 0.6f + 0.8f)
+		* (1.0 + 0.125f * (static_cast<double>(max_density) - 1.0)));
+	for(int hive_index = 0; hive_index < star.nest_num; ++hive_index) {
+		const int hive_seed = InitialHiveSeed(star.seed,hive_index);
+		int table_seed = hive_seed & 0xFFFF;
+		int ticks = 600 + static_cast<int>(static_cast<double>(growth) * 72000.0) + RandomTable::Integer(table_seed,600);
+		ticks = static_cast<int>(static_cast<double>(ticks) * initial_growth);
+		ticks = std::max(4,InitialGrowthToTicks(ticks,build_speed));
+		const int chances = TicksToBuildChances(ticks,build_speed);
+		const float matter = VirtualHiveMatterDemand(chances);
+		if(initial_fog_trace)
+			*initial_fog_trace << "H\t" << star.index << '\t' << hive_index << '\t' << hive_seed << '\t'
+				<< table_seed << '\t' << ticks << '\t' << chances << '\t' << FogBits(matter) << '\n';
+		const float relay_demand = static_cast<float>((static_cast<double>(matter) + 20.0) / 60.0 * relay_factor);
+		const int ceiling = Mathf.CeilToInt(relay_demand);
+		if(initial_fog_trace)
+			*initial_fog_trace << "Q\t" << FogBits(relay_demand) << '\t' << ceiling << '\n';
+		int quota = ceiling + ticks / 54000 + hive_adjustment;
+		const int relay_limit = (ticks - 300) / 600;
+		quota = std::min(quota,relay_limit);
 
-			SystemRandom random(hive_seed);
-			for(int i = 0; i < star.planetCount; ++i) {
-				PlanetClass& planet = star.planets[i];
-				if(planet.type == EPlanetType::Gas)
-					continue;
-				const bool is_birth_planet = planet.id == birthPlanetId;
-				const bool is_last_planet = i == star.planetCount - 1;
-				const int count = std::min({is_birth_planet ? 1 : (is_last_planet ? quota : (quota + 1) / 2),planet_limit,relay_limit});
-				quota -= count;
-				if(count <= 0)
-					continue;
+		SystemRandom random(hive_seed);
+		for(int i = 0; i < star.planetCount; ++i) {
+			PlanetClass& planet = star.planets[i];
+			if(planet.type == EPlanetType::Gas)
+				continue;
+			const bool is_birth_planet = planet.id == birthPlanetId;
+			const bool is_last_planet = i == star.planetCount - 1;
+			const int count = std::min({is_birth_planet ? 1 : (is_last_planet ? quota : (quota + 1) / 2),planet_limit,relay_limit});
+			quota -= count;
+			if(count <= 0)
+				continue;
 
-				RelayLandings& landing = landings[i];
-				if(!landing.bias_ready) {
-					landing.bias = InitialRelayBias(star,planet,is_birth_planet);
-					landing.bias_ready = true;
-					if(initial_fog_trace) {
-						*initial_fog_trace << "B\t" << planet.id;
-						WriteFogVector(*initial_fog_trace,landing.bias);
-					}
+			RelayLandings& landing = landings[i];
+			if(!landing.bias_ready) {
+				landing.bias = InitialRelayBias(star,planet,is_birth_planet);
+				landing.bias_ready = true;
+				if(initial_fog_trace) {
+					*initial_fog_trace << "B\t" << planet.id;
+					WriteFogVector(*initial_fog_trace,landing.bias);
 				}
-				for(int j = 0; j < count; ++j) {
-					if(PlaceInitialRelay(random,landing.bias,planet.realRadius() + 70.0f,landing.positions,
-						initial_fog_trace,star.index,hive_index,planet.id))
-						++planet.base_num;
-				}
+			}
+			for(int j = 0; j < count; ++j) {
+				if(PlaceInitialRelay(random,landing.bias,planet.realRadius() + 70.0f,landing.positions,
+					initial_fog_trace,star.index,hive_index,planet.id))
+					++planet.base_num;
 			}
 		}
 	}
+}
+
+void GalaxyClass::CreatePlanets() {
+	CreatePlanetLayout();
+	if(is_combat_mode)
+		for(StarClass& star : stars)
+			CreateInitialRelays(star);
 }

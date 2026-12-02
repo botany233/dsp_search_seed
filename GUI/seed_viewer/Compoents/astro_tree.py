@@ -29,13 +29,11 @@ COLORFUL_TEXTS = set(
 COLORFUL_TEXTS.update(singularity)
 
 
-def dark_fog_counts(data: GalaxyData | StarData | PlanetData) -> list[str]:
-    if isinstance(data, PlanetData) and data.is_gas:
-        return []
+def dark_fog_counts(data: GalaxyData | StarData | PlanetData, *, include_zero=False) -> list[str]:
     counts = []
-    if isinstance(data, (GalaxyData, StarData)) and data.nest_num > 0:
+    if isinstance(data, (GalaxyData, StarData)) and (include_zero or data.nest_num > 0):
         counts.append(tr("viewer.dark_fog.nests").format(count=data.nest_num))
-    if data.base_num > 0:
+    if include_zero or data.base_num > 0:
         counts.append(tr("viewer.dark_fog.bases").format(count=data.base_num))
     return counts
 
