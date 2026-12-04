@@ -14,10 +14,10 @@ def main():
 
     do_init_c()
     if cfg.config.language == "en_US":
-        cfg.config.ui_scale_factor = 0.84
+        dpiF = 0.84
     else:
-        cfg.config.ui_scale_factor = 1.0
-    os.environ["QT_SCALE_FACTOR"] = str(cfg.config.ui_scale_factor)
+        dpiF = 1.0
+    os.environ["QT_SCALE_FACTOR"] = str(cfg.config.ui_scale_factor * dpiF)
         # os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
 
     app = QApplication(sys.argv)

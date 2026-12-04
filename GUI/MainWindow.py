@@ -31,7 +31,12 @@ class MainWindow(FluentWindow):
         self.setObjectName("MainWindow")
 
         setThemeColor("#409EFF")
-        setTheme(Theme.AUTO)
+        if cfg.config.theme == "auto":
+            setTheme(Theme.AUTO)
+        elif cfg.config.theme == "light":
+            setTheme(Theme.LIGHT)
+        else:
+            setTheme(Theme.DARK)
         # 设置字体，提供多个备选
         font_families = [
             "Microsoft YaHei",  # 微软雅黑

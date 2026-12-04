@@ -14,6 +14,7 @@ from .items import (
     ComboBoxSettingItemFrame,
     SwitchButtonSettingItemFrame,
     LanguageSettingItemFrame,
+    MessageBox,
 )
 from .gpu_benchmark import GPUBenchmarkMessageBox
 
@@ -42,6 +43,18 @@ class NormalSettingFrame(BaseSettingFrame):
         )
         self.nameLanguageSetting.comboBox.setItemText(1, tr("meta.native_name", "zh_CN"))
         self.nameLanguageSetting.comboBox.setMinimumWidth(self.languageSetting.comboBox.minimumWidth())
+        self.themeSetting = ComboBoxSettingItemFrame(
+            ["auto", "light", "dark"],
+            tr("settings.basic.theme"),
+            cfg_key="theme",
+            type_input="str",
+        )
+        self.uiScaleFSetting = ComboBoxSettingItemFrame(
+            [0.5,0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
+            tr("settings.basic.dpi"),
+            cfg_key="ui_scale_factor",
+            type_input="float",
+        )
         self.useGpuSetting = SwitchButtonSettingItemFrame(
             tr("settings.basic.use_gpu"),
             None,
@@ -58,9 +71,13 @@ class NormalSettingFrame(BaseSettingFrame):
         self.mainLayout.addWidget(self.threadNumSetting)
         self.mainLayout.addWidget(self.languageSetting)
         self.mainLayout.addWidget(self.nameLanguageSetting)
+        self.mainLayout.addWidget(self.themeSetting)
+        self.mainLayout.addWidget(self.uiScaleFSetting)
         self.mainLayout.addWidget(self.useGpuSetting)
 
         self.threadNumSetting.line.editingFinished.connect(self._warning_thread_count)
+        self.themeSetting.comboBox.currentIndexChanged.connect(self._on_restart_needed_changed)
+        self.uiScaleFSetting.comboBox.currentIndexChanged.connect(self._on_restart_needed_changed)
         self._warning_thread_count()
 
     def _warning_thread_count(self):
@@ -77,7 +94,16 @@ class NormalSettingFrame(BaseSettingFrame):
         else:
             self.threadNumSetting.label.setTextColor(QColor(0, 0, 0), QColor(255, 255, 255))
             self.warningLabel.setHidden(True)
-            
+
+    def _on_restart_needed_changed(self, index):
+        message_box = MessageBox(
+            tr("settings.basic.restart_title"),
+            tr("settings.basic.restart_content"),
+            self.window(),
+        )
+        message_box.yesButton.setText(tr("common.confirm"))
+        message_box.cancelButton.hide()
+        message_box.exec()
         
 class GPUSettingFrame(BaseSettingFrame):
     def __init__(self, title: str | None = None, parent=None, root=None):
