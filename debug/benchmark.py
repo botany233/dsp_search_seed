@@ -31,7 +31,8 @@ for round_index in range(4):
     print(f"第{round_index + 1}轮测试" + ("（预热，不计入成绩）" if round_index == 0 else ""))
     for name, galaxy_condition, seeds, star_nums, quick in galaxy_conditions:
         flag = perf_counter()
-        check_batch_manager = CheckBatchManager(seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, 10, galaxy_condition, quick, cpu_thread)
+        seed = SeedStruct(seeds[0], star_nums[0], 10)
+        check_batch_manager = CheckBatchManager(seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, seed, galaxy_condition, quick, cpu_thread)
         check_batch_manager.run()
         while check_batch_manager.is_running():
             sleep(0.05)

@@ -4,7 +4,7 @@ from math import sqrt
 from multiprocessing import cpu_count
 
 from .search_seed import (
-    GalaxyData, PlanetData, SeedStructSimple, StarData,
+    GalaxyData, PlanetData, SeedStruct, StarData,
     do_init_c, get_galaxy_data_fast_c, set_device_id_c,
 )
 from .max_flow import MaxFlowGraph
@@ -14,7 +14,7 @@ def check_mineral_py(data: GalaxyData | StarData | PlanetData, condition: dict) 
     return all(data.veins_point[i] >= condition["veins_point"][i] and data.veins_amount[i] >= condition["veins_amount"][i] for i in range(14))
 
 
-def check_count_py(candidates, condition: dict, check) -> bool:
+def check_count_py(candidates, condition: dict, check: callable) -> bool:
     need = condition["satisfy_num"]
     if need <= 0:
         return True
@@ -27,6 +27,8 @@ def check_count_py(candidates, condition: dict, check) -> bool:
 
 
 def check_planet_py(planet_data: PlanetData, planet_condition: dict) -> bool:
+    if planet_data.base_num < planet_condition["base_num"]:
+        return False
     if planet_condition["dsp_level"] > planet_data.dsp_level:
         return False
     if ((1 << planet_data.type_id) & planet_condition["type"]) == 0:
@@ -45,6 +47,8 @@ def check_planet_py(planet_data: PlanetData, planet_condition: dict) -> bool:
 def check_star_py(star_data: StarData, star_condition: dict) -> bool:
     if ((1 << star_data.type_id) & star_condition["type"]) == 0:
         return False
+    if star_data.base_num < star_condition["base_num"] or star_data.nest_num < star_condition["nest_num"]:
+        return False
     # 与 C++ 条件转换一致，先将距离和光度阈值舍入到 float32。
     if c_float(star_condition["distance"]).value < star_data.distance:
         return False
@@ -52,19 +56,24 @@ def check_star_py(star_data: StarData, star_condition: dict) -> bool:
         return False
     if not check_mineral_py(star_data, star_condition):
         return False
-    return all(check_count_py(star_data.planets, planet, check_planet_py) for planet in star_condition["planets"])
+    planets = star_data.planets
+    return all(
+        check_count_py(planets[condition["start_index"]:condition["end_index"]], condition, check_planet_py)
+        for condition in star_condition["planets"]
+    )
 
 
 def get_bond_positions_py(galaxy_data: GalaxyData, condition: dict) -> list[list[float]]:
     positions = []
+    value = condition["value"]
     if condition["type"] == 3:
         for star_data in galaxy_data.stars:
             for planet_data in star_data.planets:
-                if check_planet_py(planet_data, condition["value"]):
+                if check_planet_py(planet_data, value):
                     positions.append(star_data.pos_ly)
     elif condition["type"] == 2:
-        for star_data in galaxy_data.stars:
-            if check_star_py(star_data, condition["value"]):
+        for star_data in galaxy_data.stars[value["start_index"]:value["end_index"]]:
+            if check_star_py(star_data, value):
                 positions.append(star_data.pos_ly)
     else:
         raise ValueError("绑定端点必须为恒星或行星条件")
@@ -105,7 +114,8 @@ def check_galaxy_py(galaxy_data: GalaxyData, galaxy_condition: dict) -> bool:
         case 1:
             return check_mineral_py(galaxy_data, condition)
         case 2:
-            return check_count_py(galaxy_data.stars, condition, check_star_py)
+            stars = galaxy_data.stars[condition["start_index"]:condition["end_index"]]
+            return check_count_py(stars, condition, check_star_py)
         case 3:
             planets = (planet for star in galaxy_data.stars for planet in star.planets)
             return check_count_py(planets, condition, check_planet_py)
@@ -136,17 +146,26 @@ def check_galaxy_py(galaxy_data: GalaxyData, galaxy_condition: dict) -> bool:
             raise ValueError(f"不支持的条件类型: {galaxy_condition['type']}")
 
 
-def check_seed_py(seed: SeedStructSimple, galaxy_condition: dict, quick: bool) -> bool:
+def check_seed_py(seed: SeedStruct, galaxy_condition: dict, quick: bool) -> bool:
     """检查经过 change_condition_legal 处理的条件字典，不修改输入。"""
     # 标准模式必须用真实资源求值，不能用快速上界的布尔结果否决 NOT 等逻辑。
     galaxy_data = get_galaxy_data_fast_c(seed, quick)
     return check_galaxy_py(galaxy_data, galaxy_condition)
 
 
-def check_batch_py(tasks: list[tuple[int, int, int]], galaxy_condition: dict, quick: bool) -> list[tuple[int, int]]:
+def check_batch_py(seed_sample: SeedStruct, tasks: list[tuple[int, int]], galaxy_condition: dict, quick: bool) -> list[tuple[int, int]]:
     result = []
-    for seed_id, star_num, resource_index in tasks:
-        if check_seed_py(SeedStructSimple(seed_id, star_num, resource_index), galaxy_condition, quick):
+    for seed_id, star_num in tasks:
+        seed = SeedStruct(seed_id,
+                          star_num,
+                          seed_sample.resource_index,
+                          seed_sample.is_combat_mode,
+                          seed_sample.initial_colonize_index,
+                          seed_sample.max_density_index,
+                          seed_sample.initial_colonize_index,
+                          seed_sample.growth_speed_factor_index
+                          )
+        if check_seed_py(seed, galaxy_condition, quick):
             result.append((seed_id, star_num))
     return result
 
@@ -155,20 +174,22 @@ def init_process():
     do_init_c()
     set_device_id_c(-1)
 
-def get_task_seed_wrapper(seeds: tuple[int, int], star_nums: tuple[int, int], resource_index: int) -> callable:
+
+def get_task_seed_wrapper(seeds: tuple[int, int], star_nums: tuple[int, int]) -> callable:
     def get_task_seed(task_id: int) -> tuple[int, int, int]:
         star_num = task_id % (star_nums[1] - star_nums[0] + 1) + star_nums[0]
         seed = task_id // (star_nums[1] - star_nums[0] + 1) + seeds[0]
-        return seed, star_num, resource_index
+        return seed, star_num
     return get_task_seed
 
-def check_seeds_py(seeds: tuple[int, int],
+
+def check_seeds_py(seed_sample: SeedStruct,
+                   seeds: tuple[int, int],
                    star_nums: tuple[int, int],
-                   resource_index: int,
                    galaxy_condition: dict,
                    quick: bool,
                    max_thread: int) -> list[tuple[int, int]]:
-    get_task_seed = get_task_seed_wrapper(seeds, star_nums, resource_index)
+    get_task_seed = get_task_seed_wrapper(seeds, star_nums)
     max_thread = min(max_thread, cpu_count())
     task_num = (seeds[1] - seeds[0] + 1) * (star_nums[1] - star_nums[0] + 1)
     batch_size = max(1, min(task_num // (max_thread * 20), 1024))
@@ -176,12 +197,13 @@ def check_seeds_py(seeds: tuple[int, int],
         futures = []
         for task_id in range(0, task_num, batch_size):
             tasks = [get_task_seed(i) for i in range(task_id, min(task_id + batch_size, task_num))]
-            futures.append(executor.submit(check_batch_py, tasks, galaxy_condition, quick))
+            futures.append(executor.submit(check_batch_py, seed_sample, tasks, galaxy_condition, quick))
 
         results = []
         for future in futures:
             result = future.result()
             results.extend(result)
     return results
+
 
 __all__ = ["check_seed_py", "check_seeds_py"]

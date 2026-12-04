@@ -35,6 +35,10 @@
             "max_cpu_threads": "Max CPU Threads",
             "language": "Language",
             "name_language": "Name Language",
+            "theme": "Theme",
+            "dpi": "Interface Scale",
+            "restart_title": "Restart Required",
+            "restart_content": "Your settings have been saved. Restart the app to apply them.",
             "use_gpu": "Enable GPU Acceleration",
             "thread_warning": "The configured thread count is greater than or equal to the CPU thread count. The UI may freeze during search."
         },

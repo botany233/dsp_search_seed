@@ -58,6 +58,10 @@ def change_star_condition_legal(condition: dict) -> dict:
     condition["satisfy_num"] = condition.get("satisfy_num", 1)
     condition["distance"] = condition.get("distance", 1000)
     condition["dyson_lumino"] = condition.get("dyson_lumino", 0)
+    condition["base_num"] = condition.get("base_num", 0)
+    condition["nest_num"] = condition.get("nest_num", 0)
+    condition["start_index"] = condition.get("start_index", 0)
+    condition["end_index"] = condition.get("end_index", 255)
     condition["type"] = get_star_type_mask(condition["type"]) if "type" in condition else 0xFFFFFFFF
     condition["planets"] = [change_planet_condition_legal(child) for child in condition.get("planets", [])]
     return condition
@@ -66,6 +70,9 @@ def change_star_condition_legal(condition: dict) -> dict:
 def change_planet_condition_legal(condition: dict) -> dict:
     change_mineral_condition_legal(condition)
     condition["satisfy_num"] = condition.get("satisfy_num", 1)
+    condition["base_num"] = condition.get("base_num", 0)
+    condition["start_index"] = condition.get("start_index", 0)
+    condition["end_index"] = condition.get("end_index", 255)
     condition["type"] = get_planet_type_mask(condition["type"]) if "type" in condition else 0xFFFFFFFF
     condition["dsp_level"] = dsp_level_c.index(condition["dsp_level"]) + 1 if "dsp_level" in condition else 0
     condition["liquid"] = liquid_types_c.index(condition["liquid"]) + 1 if "liquid" in condition else 0

@@ -182,7 +182,8 @@ def main():
     print(f"py完成: 用时{perf_counter() - flag:.2f}s，找到{len(py_results)}个种子")
 
     flag = perf_counter()
-    check_batch_manager = CheckBatchManager(seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, resource_index, galaxy_condition, quick, cpu_thread)
+    seed = SeedStruct(seeds[0], star_nums[0], resource_index)
+    check_batch_manager = CheckBatchManager(seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, seed, galaxy_condition, quick, cpu_thread)
     check_batch_manager.run()
     while check_batch_manager.is_running():
         sleep(0.1)
