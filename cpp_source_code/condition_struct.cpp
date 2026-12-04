@@ -6,12 +6,12 @@
 #include <unordered_map>
 #include <pybind11/stl.h>
 
-namespace {
-constexpr std::size_t max_index = std::numeric_limits<std::uint16_t>::max();
-constexpr std::uint32_t liquid_masks[] = {0xFFFFFFFF,0x00025c51,0x00000200};
+static constexpr std::size_t max_index = std::numeric_limits<std::uint16_t>::max();
+static constexpr std::uint32_t liquid_masks[] = {0xFFFFFFFF,0x00025c51,0x00000200};
+static constexpr std::uint32_t gas_planet_type_mask = 0x00600002;
 
 template<class T>
-void set_need_veins(T& condition) {
+static void set_need_veins(T& condition) {
 	for(std::size_t i = 0;i < condition.veins_point.size();++i) {
 		if(condition.veins_point[i] > 0 || condition.veins_amount[i] > 0)
 			condition.need_veins |= static_cast<std::uint16_t>(1u << i);
@@ -21,13 +21,12 @@ void set_need_veins(T& condition) {
 }
 
 template<class T>
-ConditionRef append_condition(std::vector<T>& pool,ConditionType type,const T& condition) {
+static ConditionRef append_condition(std::vector<T>& pool,ConditionType type,const T& condition) {
 	if(pool.size() > max_index)
 		throw std::overflow_error("条件池超出 uint16_t 索引范围");
-	const auto index = static_cast<std::uint16_t>(pool.size());
+	const std::uint16_t index = static_cast<std::uint16_t>(pool.size());
 	pool.push_back(condition);
 	return {type,index};
-}
 }
 
 ResultManager::ResultManager(std::size_t core_condition_count)
@@ -54,8 +53,8 @@ void ConditionManager::rotate_core_conditions(std::size_t start_index) {
 static void collect_core_conditions(ConditionManager& manager,ConditionRef& ref, std::unordered_map<std::uint32_t,std::uint16_t>& indices) {
 	if(ref.type == ConditionType::Logic) {
 		const LogicCondition& node = manager.logic_nodes[ref.index];
-		for(std::size_t i=0;i<node.children_count;++i)
-			collect_core_conditions(manager,manager.references[node.children_begin+i],indices);
+		for(std::size_t i=0;i<node.children.count;++i)
+			collect_core_conditions(manager,manager.references[node.children.begin+i],indices);
 		return;
 	}
 	const std::uint32_t key = (static_cast<std::uint32_t>(ref.type)<<16) | ref.index;
@@ -86,18 +85,18 @@ EnumResult ConditionManager::evaluate_root(const ResultManager& result_manager) 
 			return result_manager.results[ref.result_index];
 		case ConditionType::Logic: {
 			const LogicCondition& node = logic_nodes[ref.index];
-			if(node.children_count == 0)
+			if(node.children.count == 0)
 				return EnumResult::True;
 			if(node.satisfy_num == 0) {
-				const EnumResult child = self(self,references[node.children_begin]);
+				const EnumResult child = self(self,references[node.children.begin]);
 				return child == EnumResult::Unknown ? EnumResult::Unknown :
 					(child == EnumResult::True ? EnumResult::False : EnumResult::True);
 			}
-			if(node.satisfy_num > node.children_count)
+			if(node.satisfy_num > node.children.count)
 				return EnumResult::False;
-			std::size_t true_count = 0,possible_count = node.children_count;
-			for(std::size_t i = 0;i < node.children_count;++i) {
-				const EnumResult child = self(self,references[node.children_begin + i]);
+			std::size_t true_count = 0,possible_count = node.children.count;
+			for(std::size_t i = 0;i < node.children.count;++i) {
+				const EnumResult child = self(self,references[node.children.begin + i]);
 				if(child == EnumResult::True) {
 					true_count++;
 					if(true_count >= node.satisfy_num)
@@ -125,12 +124,6 @@ ConditionManager::ConditionManager(const py::dict& galaxy_condition_dict) {
 	root = handle_condition_dict(galaxy_condition_dict);
 	std::unordered_map<std::uint32_t,std::uint16_t> indices;
 	collect_core_conditions(*this,root,indices);
-	for(const GalaxyMineralCondition& condition : galaxy_minerals)
-		all_need_veins |= condition.need_veins;
-	for(const StarCondition& condition : stars)
-		all_need_veins |= condition.need_veins;
-	for(const PlanetCondition& condition : planets)
-		all_need_veins |= condition.need_veins;
 }
 
 ConditionRef ConditionManager::handle_condition_dict(const py::dict& condition_dict) {
@@ -190,10 +183,16 @@ static std::uint8_t get_ref_level(const ConditionManager& manager,const Conditio
 
 ConditionRef ConditionManager::add_star_condition(const py::dict& condition) {
 	StarCondition new_condition;
+	new_condition.satisfy_num = condition["satisfy_num"].cast<std::uint16_t>();
+	if(new_condition.satisfy_num == 0)
+		throw std::invalid_argument("恒星条件的 satisfy_num 不能为 0");
 	new_condition.distance = condition["distance"].cast<float>();
 	new_condition.dyson_lumino = condition["dyson_lumino"].cast<float>();
+	new_condition.base_num = condition["base_num"].cast<std::uint8_t>();
+	new_condition.nest_num = condition["nest_num"].cast<std::uint8_t>();
 	new_condition.type = condition["type"].cast<std::uint32_t>();
-	new_condition.satisfy_num = condition["satisfy_num"].cast<std::uint16_t>();
+	new_condition.start_index = condition["start_index"].cast<std::uint8_t>();
+	new_condition.end_index = condition["end_index"].cast<std::uint8_t>();
 	new_condition.veins_point = condition["veins_point"].cast<std::array<std::uint16_t,14>>();
 	new_condition.veins_amount = condition["veins_amount"].cast<std::array<std::uint64_t,14>>();
 	set_need_veins(new_condition);
@@ -202,6 +201,8 @@ ConditionRef ConditionManager::add_star_condition(const py::dict& condition) {
 		children.push_back(add_planet_condition(child.cast<py::dict>()));
 	new_condition.planets = add_references(*this, children);
 	new_condition.level = 1;
+	if(new_condition.base_num > 0)
+		new_condition.level = 2;
 	for(std::size_t i = 0;i < new_condition.veins_point.size();++i) {
 		if(new_condition.veins_point[i] != 0 || new_condition.veins_amount[i] != 0)
 			new_condition.level = 3;
@@ -212,25 +213,33 @@ ConditionRef ConditionManager::add_star_condition(const py::dict& condition) {
 }
 
 ConditionRef ConditionManager::add_star_condition(const StarCondition& condition) {
+	need_combat |= condition.base_num > 0 || condition.nest_num > 0;
 	return append_condition(stars,ConditionType::Star,condition);
 }
 
 ConditionRef ConditionManager::add_planet_condition(const py::dict& condition) {
 	PlanetCondition new_condition;
+	new_condition.satisfy_num = condition["satisfy_num"].cast<std::uint16_t>();
+	if(new_condition.satisfy_num == 0)
+		throw std::invalid_argument("行星条件的 satisfy_num 不能为 0");
 	new_condition.type = condition["type"].cast<std::uint32_t>();
 	const int liquid = condition["liquid"].cast<int>();
 	if(liquid < 0 || liquid > 2)
 		throw std::invalid_argument("liquid 必须为 0、1 或 2");
 	new_condition.type &= liquid_masks[liquid];
-	new_condition.satisfy_num = condition["satisfy_num"].cast<std::uint16_t>();
 	new_condition.dsp_level = condition["dsp_level"].cast<std::uint8_t>();
 	new_condition.singularity = condition["singularity"].cast<std::uint8_t>();
+	new_condition.base_num = condition["base_num"].cast<std::uint8_t>();
+	new_condition.start_index = condition["start_index"].cast<std::uint8_t>();
+	new_condition.end_index = condition["end_index"].cast<std::uint8_t>();
 	new_condition.veins_point = condition["veins_point"].cast<std::array<std::uint16_t,14>>();
 	new_condition.veins_amount = condition["veins_amount"].cast<std::array<std::uint64_t,14>>();
 	set_need_veins(new_condition);
 	std::vector<ConditionRef> children;
 	for(auto child : condition["moons"].cast<py::list>())
 		children.push_back(add_planet_condition(child.cast<py::dict>()));
+	if(!children.empty())
+		new_condition.type &= gas_planet_type_mask;
 	new_condition.moons = add_references(*this, children);
 	new_condition.level = 2;
 	for(std::size_t i = 0;i < new_condition.veins_point.size();++i) {
@@ -243,13 +252,16 @@ ConditionRef ConditionManager::add_planet_condition(const py::dict& condition) {
 }
 
 ConditionRef ConditionManager::add_planet_condition(const PlanetCondition& condition) {
+	need_combat |= condition.base_num > 0;
 	return append_condition(planets,ConditionType::Planet,condition);
 }
 
 ConditionRef ConditionManager::add_bond_condition(const py::dict& condition) {
 	BondCondition new_condition;
+	new_condition.satisfy_num = condition["satisfy_num"].cast<std::uint16_t>();
+	if(new_condition.satisfy_num == 0)
+		throw std::invalid_argument("绑定条件的 satisfy_num 不能为 0");
 	new_condition.distance = condition["distance"].cast<double>();
-	new_condition.satisfy_num = condition["satisfy_num"].cast<int>();
 	const auto endpoint = [&](const char* key) -> ConditionRef {
 		const py::dict value = condition[key].cast<py::dict>();
 		const int type = value["type"].cast<int>();
@@ -279,9 +291,7 @@ ConditionRef ConditionManager::add_logic_condition(const py::dict& condition) {
 	std::vector<ConditionRef> children;
 	for(auto child : sub_conditions)
 		children.push_back(handle_condition_dict(child.cast<py::dict>()));
-	const RefRange range = add_references(*this, children);
-	new_condition.children_begin = range.begin;
-	new_condition.children_count = range.count;
+	new_condition.children = add_references(*this, children);
 	return add_logic_condition(new_condition);
 }
 

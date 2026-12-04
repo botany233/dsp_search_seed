@@ -38,7 +38,7 @@ struct CoreOrderLearning {
 
 		explicit Worker(std::size_t core_count): observations(core_count),random(entropy_seed()) {}
 
-		bool check(const SeedStructSimple& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace) {
+		bool check(const SeedStruct& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace) {
 			const std::size_t start = static_cast<std::size_t>(random.Next(static_cast<int>(observations.size())));
 			const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
 			const bool passed = check_seed(seed,conditions,quick,workspace,start);
@@ -375,7 +375,7 @@ protected:
 	bool finish = false;
 	std::atomic<int> working_num = 0;
 
-	std::uint8_t resource_index;
+	const SeedStruct search_seed;
 	SeedManager* seed_manager;
 	std::size_t task_id = 0; // 由 task_mtx 保护，与实际出队顺序一致。
 	ConditionManager galaxy_condition;
@@ -397,10 +397,10 @@ protected:
 			cv_generator.wait(lck,token,[this] { return !paused && tasks.size() <= 1024; });
 			if(stopped || token.stop_requested())
 				break;
-			auto batch_seeds = seed_manager->get_seeds(1024,resource_index);
+			const std::vector<SeedStructSimple> batch_seeds = seed_manager->get_seeds(1024,search_seed.resource_index);
 			if(batch_seeds.empty())
 				break;
-			for(const auto& seed: batch_seeds)
+			for(const SeedStructSimple& seed: batch_seeds)
 				tasks.push(seed);
 			lck.unlock();
 			cv_consumer.notify_all();
@@ -416,6 +416,8 @@ protected:
 		SetThreadPriorityBoost(GetCurrentThread(),TRUE);
 		SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
 		WorkSpace workspace;
+		SeedStruct seed = search_seed;
+		seed.is_combat_mode = seed.is_combat_mode && galaxy_condition.need_combat;
 		const std::size_t budget = order_learning.budget;
 		bool learning = budget != 0;
 		std::optional<CoreOrderLearning::Worker> learner;
@@ -451,8 +453,10 @@ protected:
 			if(exhausted)
 				break;
 			cv_generator.notify_one();
-			const bool passed = learning ? learner->check(current_task,galaxy_condition,quick,workspace) :
-				check_seed(current_task,galaxy_condition,quick,workspace);
+			seed.seed_id = current_task.seed_id;
+			seed.star_num = current_task.star_num;
+			const bool passed = learning ? learner->check(seed,galaxy_condition,quick,workspace) :
+				check_seed(seed,galaxy_condition,quick,workspace);
 			if(passed) {
 				std::lock_guard lck(result_mtx);
 				result.push_back(current_task);
@@ -462,13 +466,14 @@ protected:
 		working_num.fetch_sub(1);
 	}
 public:
-	CheckPreciseManager(SeedManager& seed_manager,std::uint8_t resource_index,
+	CheckPreciseManager(SeedManager& seed_manager,const SeedStruct& seed,
 		const py::dict& galaxy_condition_dict,bool quick,int max_thread):
-		CheckPreciseManager(seed_manager,resource_index,ConditionManager(galaxy_condition_dict),quick,max_thread) {}
+		CheckPreciseManager(seed_manager,seed,ConditionManager(galaxy_condition_dict),quick,max_thread) {}
 
-	CheckPreciseManager(SeedManager& seed_manager,std::uint8_t resource_index,
+	CheckPreciseManager(SeedManager& seed_manager,const SeedStruct& seed,
 		const ConditionManager& galaxy_condition,bool quick,int max_thread):
-		resource_index(resource_index),seed_manager(&seed_manager),galaxy_condition(galaxy_condition),
+		search_seed(seed),
+		seed_manager(&seed_manager),galaxy_condition(galaxy_condition),
 		max_thread(std::clamp(max_thread,1,128)),quick(quick) {}
 
 	~CheckPreciseManager() {
@@ -574,7 +579,7 @@ protected:
 	int start_seed;
 	int start_star_num;
 	int star_num_count;
-	std::uint8_t resource_index;
+	const SeedStruct search_seed;
 	std::size_t task_num;
 	int max_thread;
 
@@ -587,6 +592,8 @@ protected:
 		SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
 		WorkSpace workspace;
 		workspace.galaxy.max_position = max_position;
+		SeedStruct seed = search_seed;
+		seed.is_combat_mode = seed.is_combat_mode && galaxy_condition.need_combat;
 		const std::size_t budget = order_learning.budget;
 		bool learning = budget != 0;
 		std::optional<CoreOrderLearning::Worker> learner;
@@ -612,14 +619,13 @@ protected:
 			if(current_task_id >= task_num)
 				break;
 
-			const int seed_id = start_seed + static_cast<int>(current_task_id / star_num_count);
-			const int star_num = start_star_num + static_cast<int>(current_task_id % star_num_count);
-			const SeedStructSimple task(seed_id,star_num,resource_index);
-			const bool passed = learning ? learner->check(task,galaxy_condition,quick,workspace) :
-				check_seed(task,galaxy_condition,quick,workspace);
+			seed.seed_id = start_seed + static_cast<int>(current_task_id / star_num_count);
+			seed.star_num = static_cast<std::uint8_t>(start_star_num + static_cast<int>(current_task_id % star_num_count));
+			const bool passed = learning ? learner->check(seed,galaxy_condition,quick,workspace) :
+				check_seed(seed,galaxy_condition,quick,workspace);
 			if(passed) {
 				std::lock_guard lck(result_mtx);
-				result.push_back(task);
+				result.emplace_back(seed.seed_id,seed.star_num,seed.resource_index);
 			}
 			finish_task_num.fetch_add(1);
 		}
@@ -627,18 +633,19 @@ protected:
 	}
 public:
 	// 非空批次仅在遍历多个恒星数时按最大实际星数缓存坐标。
-	CheckBatchManager(int start_seed,int end_seed,int start_star_num,int end_star_num,std::uint8_t resource_index,
+	CheckBatchManager(int start_seed,int end_seed,int start_star_num,int end_star_num,const SeedStruct& seed,
 		const py::dict& galaxy_condition_dict,bool quick,int max_thread):
-		CheckBatchManager(start_seed,end_seed,start_star_num,end_star_num,resource_index,
+		CheckBatchManager(start_seed,end_seed,start_star_num,end_star_num,seed,
 			ConditionManager(galaxy_condition_dict),quick,max_thread) {}
 
-	CheckBatchManager(int start_seed,int end_seed,int start_star_num,int end_star_num,std::uint8_t resource_index,
+	CheckBatchManager(int start_seed,int end_seed,int start_star_num,int end_star_num,const SeedStruct& seed,
 		const ConditionManager& galaxy_condition,bool quick,int max_thread):
 		galaxy_condition(galaxy_condition),quick(quick),
 		max_position(start_seed < end_seed && end_star_num - start_star_num > 1 ?
 			static_cast<std::uint8_t>(end_star_num - 1) : 0),
 		start_seed(start_seed),start_star_num(start_star_num),star_num_count(std::max(end_star_num-start_star_num,0)),
-		resource_index(resource_index),task_num(std::size_t(std::max(end_seed-start_seed,0)) * star_num_count),
+		search_seed(seed),
+		task_num(std::size_t(std::max(end_seed-start_seed,0)) * star_num_count),
 		max_thread(std::clamp(max_thread,1,128)) {
 		order_learning.initialize(task_num,this->galaxy_condition.core_conditions.size(),quick);
 	}

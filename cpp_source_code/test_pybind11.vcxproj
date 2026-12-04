@@ -202,13 +202,6 @@
     <None Include="packages.config" />
     <None Include="vcpkg.json" />
   </ItemGroup>
-  <ItemGroup>
-    <ClCompile Include="tests\random_conditions.cpp">
-      <ExcludedFromBuild Condition="'$(ConfigurationType)'!='Application' or '$(BuildingInsideVisualStudio)'=='true'">true</ExcludedFromBuild>
-      <FloatingPointModel>Precise</FloatingPointModel>
-    </ClCompile>
-    <ClInclude Include="tests\random_conditions.hpp" />
-  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="packages\vcpkg.D.vcpkg.vcpkg.1.0.0\build\native\vcpkg.D.vcpkg.vcpkg.targets" Condition="Exists('packages\vcpkg.D.vcpkg.vcpkg.1.0.0\build\native\vcpkg.D.vcpkg.vcpkg.targets')" />

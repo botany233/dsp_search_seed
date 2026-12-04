@@ -24,7 +24,7 @@ struct SeedStruct {
 	// 默认值对应和平模式和游戏默认黑雾档位。
 	SeedStruct(): SeedStruct(0,0,0) {}
 	SeedStruct(int seed_id,uint8_t star_num,uint8_t resource_index):
-		SeedStruct(seed_id,star_num,resource_index,false,4,0,4,2) {}
+		SeedStruct(seed_id,star_num,resource_index,false,0,0,0,0) {}
 	SeedStruct(int seed_id,uint8_t star_num,uint8_t resource_index,bool is_combat_mode,
 		uint8_t initial_colonize_index,uint8_t max_density_index,uint8_t initial_growth_index,uint8_t growth_speed_factor_index):
 		seed_id(seed_id),star_num(star_num),resource_index(resource_index),is_combat_mode(is_combat_mode),

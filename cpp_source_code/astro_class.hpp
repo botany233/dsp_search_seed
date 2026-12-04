@@ -28,12 +28,39 @@
 #pragma warning(disable:4244)
 #pragma warning(disable:4838)
 
-enum EVeinsState : uint8_t {
-	NoVeins = 0, // 无矿物
-	UpperPoints = 1 << 0, // 矿点上限
-	UpperAmounts = 1 << 1, // 矿量上限
-	Real = 1 << 2 // 真实矿物
+enum class EPlanetState : uint8_t {
+	None = 0, // 未生成
+	Theme = 1 << 0, // 行星主题
+	UpperVeinPoint = 1 << 1, // 矿点上限
+	UpperVeinAmounts = 1 << 2, // 矿量上限
+	RealVein = 1 << 3, // 真实矿物
 };
+
+enum class EStarState : uint8_t {
+	None = 0, // 未生成
+	DarkFogNest = 1 << 0, // 黑雾巢穴
+	DarkFogBase = 1 << 1, // 黑雾基地
+	Planets = 1 << 2, // 行星
+};
+
+constexpr EPlanetState operator|(EPlanetState left,EPlanetState right) {
+	return static_cast<EPlanetState>(static_cast<uint8_t>(left) | static_cast<uint8_t>(right));
+}
+constexpr EPlanetState& operator|=(EPlanetState& left,EPlanetState right) {
+	return left = left | right;
+}
+constexpr bool operator&(EPlanetState left,EPlanetState right) {
+	return (static_cast<uint8_t>(left) & static_cast<uint8_t>(right)) != 0;
+}
+constexpr EStarState operator|(EStarState left,EStarState right) {
+	return static_cast<EStarState>(static_cast<uint8_t>(left) | static_cast<uint8_t>(right));
+}
+constexpr EStarState& operator|=(EStarState& left,EStarState right) {
+	return left = left | right;
+}
+constexpr bool operator&(EStarState left,EStarState right) {
+	return (static_cast<uint8_t>(left) & static_cast<uint8_t>(right)) != 0;
+}
 
 class StarClassSimple;
 class GalaxyClassSimple;
@@ -50,12 +77,13 @@ public:
 	int number;
 	int orbitIndex;
 	float maxorbitRadius;
+	int base_num;
 	uint8_t waterItemId;
 	uint8_t singularity;
 	uint8_t dsp_level;
-	uint8_t veins_state;
+	EPlanetState state;
 	uint32_t type_mask;
-	
+
 	int theme;
 	float temperatureBias;
 	int algoId;
@@ -93,15 +121,22 @@ public:
 	int index;
 	int id;
 	int planet_num_seed;
-	float resourceCoef;
+	int nest_num;
+	int base_num;
+	int darkfog_seed;
+	int maxHiveCount;
+	uint32_t type_mask;
 	VectorLF3 position; //单位：LY
 	VectorLF3 uPosition; //单位：m
+	float resourceCoef;
+	float color;
+	float safetyFactor;
 	float mass;
 	float age;
 	EStarType type;
 	ESpectrType spectr;
-	bool planets_initialized;
 	uint8_t type_id;
+	EStarState state;
 	float luminosity;
 	float radius;
 	float habitableRadius;
@@ -109,9 +144,7 @@ public:
 	float orbitScaler;
 	float distance;
 	std::span<PlanetClassSimple> planets;
-	int themed_planet_count;
 
-	uint32_t type_mask;
 	GalaxyClassSimple* galaxy;
 	uint16_t vein_mask;
 	std::array<uint16_t,14> upper_veins_point;
@@ -123,6 +156,8 @@ public:
 	void init(GalaxyClassSimple& parent,int index,int seed,EStarType needtype,ESpectrType needSpectr);
 	void ensure_planets(); //初始化star的所有planet
 	void ensure_themes(); //设置star的所有planet主题
+	void ensure_nest();
+	void ensure_bases();
 	void set_vein_mask();
 private:
 	void init_birth(int seed);
@@ -153,6 +188,11 @@ private:
 class GalaxyClassSimple
 {
 public:
+	bool is_combat_mode;
+	float initial_colonize;
+	float max_density;
+	float initial_growth;
+	float growth_speed_factor;
 	std::uint8_t max_position = 0; // 0 禁用；否则必须覆盖当前星数且不超过 64，init 保留此设置。
 	bool is_rare_resource;
 	bool is_infinite_resource;
@@ -176,7 +216,7 @@ public:
 	GalaxyClassSimple() {}
 	GalaxyClassSimple(const GalaxyClassSimple&) = delete;
 	GalaxyClassSimple& operator=(const GalaxyClassSimple&) = delete;
-	void init(const SeedStructSimple& input);
+	void init(const SeedStruct& input);
 	void ensure_star_position();
-	void ready_for_level2_check();
+	void ready_for_level2_check(); // 每次 init 后，由调用方在首次生成行星或基地前调用一次。
 };

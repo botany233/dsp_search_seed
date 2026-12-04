@@ -65,27 +65,36 @@ struct PlanetCondition {
 	std::uint8_t dsp_level = 0;
 	std::uint8_t singularity = 0;
 	std::uint8_t level = 0; //1-3
+	std::uint8_t base_num = 0;
+	// 直属恒星行星列表的零基下标范围 [start_index,end_index)。
+	std::uint8_t start_index = 0;
+	std::uint8_t end_index = 255;
+	RefRange moons; // 仅 Planet，每项均在当前行星的卫星集合中满足。
 	std::array<std::uint16_t,14> veins_point{};
 	std::array<std::uint64_t,14> veins_amount{};
-	RefRange moons; // 仅 Planet，每项均在当前行星的卫星集合中满足。
 };
 
 struct StarCondition {
-	std::uint16_t need_veins = 0;
-	bool need_veins_amount = false;
 	float distance = 1000.0f; // 距出生恒星的 LY 上限。
 	float dyson_lumino = 0.0f; // 光度下限。
+	std::uint16_t need_veins = 0;
+	std::uint8_t nest_num = 0;
+	std::uint8_t base_num = 0;
 	std::uint32_t type = 0xFFFFFFFF;
 	std::uint16_t satisfy_num = 1;
+	bool need_veins_amount = false;
 	std::uint8_t level = 0; //1-3
+	// 星系恒星列表的零基下标范围 [start_index,end_index)。
+	std::uint8_t start_index = 0;
+	std::uint8_t end_index = 255;
+	RefRange planets; // 仅 Planet，每项均在当前恒星的行星集合中满足。
 	std::array<std::uint16_t,14> veins_point{};
 	std::array<std::uint64_t,14> veins_amount{};
-	RefRange planets; // 仅 Planet，每项均在当前恒星的行星集合中满足。
 };
 
 struct BondCondition {
 	double distance = 1000.0; // 两端之间的 LY 上限。
-	int satisfy_num = 0; // 所需绑定数，非正自动满足。
+	std::uint16_t satisfy_num = 1; // 所需绑定数。
 	std::uint8_t level = 0; //1-3
 	// 仅 Star/Planet；端点核心条件的 satisfy_num 表示每个端点容量。
 	// 端点对象内部的行星/卫星数量要求仍按普通集合规则解释。
@@ -94,8 +103,7 @@ struct BondCondition {
 };
 
 struct LogicCondition {
-	std::uint16_t children_begin = 0;
-	std::uint16_t children_count = 0; // 重复出现分别计数；空节点仅允许 K=0。
+	RefRange children; // 重复出现分别计数；空节点仅允许 K=0。
 	// K>0 为至少 K 个真；K=0 时，空节点为恒真，单子项为非门。
 	// 子条件取完整结果；其中 Star/Planet 在全星系范围统计。
 	std::uint16_t satisfy_num = 1;
@@ -113,7 +121,7 @@ public:
 	std::vector<ConditionRef> references;
 	std::vector<ConditionRef> core_conditions;
 	ConditionRef root;
-	std::uint16_t all_need_veins = 0;
+	bool need_combat = false;
 
 	// 调用方须已初始化 Python，并在构造期间持有 GIL。
 	explicit ConditionManager(const std::string& galaxy_condition_json);

@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <limits>
+#include <span>
 #include <stdexcept>
 
 #include "src/max_flow.hpp"
@@ -8,10 +10,10 @@
 
 
 // 同一候选只计数一次；数量为零时不触发生成。
-template<class Range,class Check>
-static bool check_count(Range&& candidates,int need,Check check) {
+template<class T,class Check>
+static bool check_count(std::span<T> candidates,int need,Check check) {
 	int left = static_cast<int>(candidates.size());
-	for(auto& candidate : candidates) {
+	for(T& candidate : candidates) {
 		if(need <= 0)
 			return true;
 		if(left < need)
@@ -21,6 +23,29 @@ static bool check_count(Range&& candidates,int need,Check check) {
 			need--;
 	}
 	return need <= 0;
+}
+
+template<class T>
+static std::span<T> candidate_range(std::span<T> candidates,std::uint8_t start_index,std::uint8_t end_index) {
+	const std::size_t begin = std::min<std::size_t>(start_index,candidates.size());
+	const std::size_t end = std::clamp<std::size_t>(end_index,begin,candidates.size());
+	return candidates.subspan(begin,end-begin);
+}
+
+template<class Check>
+static bool check_star_planets(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager,Check check) {
+	for(std::size_t i=0;i<sc.planets.count;++i) {
+		const PlanetCondition& pc = manager.planets[manager.references[sc.planets.begin+i].index];
+		if(!pc.satisfy_num)
+			continue;
+		const std::span<PlanetClassSimple> candidates = candidate_range(star.planets,pc.start_index,pc.end_index);
+		if(candidates.size() < pc.satisfy_num)
+			return false;
+		star.ensure_planets();
+		if(!check_count(candidates,pc.satisfy_num,[&](PlanetClassSimple& p) { return check(p,pc,manager); }))
+			return false;
+	}
+	return true;
 }
 
 template<class Condition,class Points,class Amounts>
@@ -33,18 +58,8 @@ static uint16_t missing_veins(const Condition& condition,const Points& points,co
 	return mask;
 }
 
-static bool check_star_level_1(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
-	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
-		return false;
-	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
-	if(sc.distance < 999.0f && sc.distance > 0.0f && star.index != 0)
-		star.galaxy->ensure_star_position();
-	if(sc.distance < star.distance)
-		return false;
-	return true;
-}
-
-static bool check_planet_level_2(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
+template<int Level>
+static bool check_planet_level(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
 	if((condition.singularity & planet.singularity) != condition.singularity)
 		return false;
 	if(condition.dsp_level || condition.type != 0xFFFFFFFF || condition.need_veins) {
@@ -56,88 +71,33 @@ static bool check_planet_level_2(PlanetClassSimple& planet,const PlanetCondition
 		if((planet.vein_mask & condition.need_veins) != condition.need_veins)
 			return false;
 	}
-	// 二级只判断主题与结构，矿点、矿量条件留到后续级别。
-	for(std::size_t i=0;i<condition.moons.count;++i) {
-		const PlanetCondition& moon = manager.planets[manager.references[condition.moons.begin+i].index];
-		if(!check_count(planet.moons,moon.satisfy_num,[&](PlanetClassSimple& p) { return check_planet_level_2(p,moon,manager); }))
-			return false;
-	}
-	return true;
-}
-
-static bool check_star_level_2(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
-	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
-		return false;
-	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
-	if(sc.distance < 999.0f && sc.distance > 0.0f && star.index != 0)
-		star.galaxy->ensure_star_position();
-	if(sc.distance < star.distance)
-		return false;
-	if(sc.need_veins) {
-		star.ensure_themes();
-		star.set_vein_mask();
-		if((star.vein_mask & sc.need_veins) != sc.need_veins)
-			return false;
-	}
-	if(sc.planets.count != 0)
-		star.ensure_planets();
-	for(std::size_t i=0;i<sc.planets.count;++i) {
-		const PlanetCondition& pc = manager.planets[manager.references[sc.planets.begin+i].index];
-		if(!check_count(star.planets,pc.satisfy_num,[&](PlanetClassSimple& p) { return check_planet_level_2(p,pc,manager); }))
-			return false;
-	}
-	return true;
-}
-
-static bool check_planet_level_3(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
-	if((condition.singularity & planet.singularity) != condition.singularity)
-		return false;
-	if(condition.dsp_level || condition.type != 0xFFFFFFFF || condition.need_veins) {
-		planet.ensure_theme();
-		if(condition.dsp_level > planet.dsp_level)
-			return false;
-		if(!(condition.type & planet.type_mask))
-			return false;
-		if((planet.vein_mask & condition.need_veins) != condition.need_veins)
+	if(condition.base_num) {
+		planet.star->ensure_bases();
+		if(planet.base_num < condition.base_num)
 			return false;
 	}
 	// 先检查卫星，避免为已经不满足结构条件的母星生成地形。
 	for(std::size_t i=0;i<condition.moons.count;++i) {
 		const PlanetCondition& moon = manager.planets[manager.references[condition.moons.begin+i].index];
-		if(!check_count(planet.moons,moon.satisfy_num,[&](PlanetClassSimple& p) { return check_planet_level_3(p,moon,manager); }))
+		if(!check_count(planet.moons,moon.satisfy_num,[&](PlanetClassSimple& p) { return check_planet_level<Level>(p,moon,manager); }))
 			return false;
 	}
-	if(!condition.need_veins)
-		return true;
-	planet.ensure_upper_veins(condition.need_veins_amount);
-	if(missing_veins(condition,planet.veins_point,planet.veins_amount))
-		return false;
+	if constexpr(Level >= 3) {
+		if(!condition.need_veins)
+			return true;
+		planet.ensure_upper_veins(condition.need_veins_amount);
+		if(missing_veins(condition,planet.veins_point,planet.veins_amount))
+			return false;
+		if constexpr(Level == 4) {
+			planet.ensure_real_veins();
+			if(missing_veins(condition,planet.veins_point,planet.veins_amount))
+				return false;
+		}
+	}
 	return true;
 }
 
-static bool check_star_level_3(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
-	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
-		return false;
-	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
-	if(sc.distance < 999.0f && sc.distance > 0.0f && star.index != 0)
-		star.galaxy->ensure_star_position();
-	if(sc.distance < star.distance)
-		return false;
-	if(sc.need_veins) {
-		star.ensure_themes();
-		star.set_vein_mask();
-		if((star.vein_mask & sc.need_veins) != sc.need_veins)
-			return false;
-	}
-	if(sc.planets.count != 0)
-		star.ensure_planets();
-	for(std::size_t i=0;i<sc.planets.count;++i) {
-		const PlanetCondition& pc = manager.planets[manager.references[sc.planets.begin+i].index];
-		if(!check_count(star.planets,pc.satisfy_num,[&](PlanetClassSimple& p) { return check_planet_level_3(p,pc,manager); }))
-			return false;
-	}
-	if(!sc.need_veins)
-		return true;
+static bool check_star_upper_veins(StarClassSimple& star,const StarCondition& sc) {
 	// 恒星缓存由行星生成接口累加；已满足时无需继续生成其他行星。
 	for(PlanetClassSimple& planet : star.planets) {
 		uint16_t missing = missing_veins(sc,star.upper_veins_point,star.upper_veins_amount);
@@ -151,66 +111,14 @@ static bool check_star_level_3(StarClassSimple& star,const StarCondition& sc,con
 	return true;
 }
 
-static bool check_planet_level_4(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
-	if((condition.singularity & planet.singularity) != condition.singularity)
-		return false;
-	if(condition.dsp_level || condition.type != 0xFFFFFFFF || condition.need_veins) {
-		planet.ensure_theme();
-		if(condition.dsp_level > planet.dsp_level)
-			return false;
-		if(!(condition.type & planet.type_mask))
-			return false;
-		if((planet.vein_mask & condition.need_veins) != condition.need_veins)
-			return false;
-	}
-	// 先检查卫星，避免为已经不满足结构条件的母星生成地形。
-	for(std::size_t i=0;i<condition.moons.count;++i) {
-		const PlanetCondition& moon = manager.planets[manager.references[condition.moons.begin+i].index];
-		if(!check_count(planet.moons,moon.satisfy_num,[&](PlanetClassSimple& p) { return check_planet_level_4(p,moon,manager); }))
-			return false;
-	}
-	if(!condition.need_veins)
-		return true;
-	planet.ensure_upper_veins(condition.need_veins_amount);
-	if(missing_veins(condition,planet.veins_point,planet.veins_amount))
-		return false;
-	planet.ensure_real_veins();
-	if(missing_veins(condition,planet.veins_point,planet.veins_amount))
-		return false;
-	return true;
-}
-
-static bool check_star_level_4(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
-	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
-		return false;
-	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
-	if(sc.distance < 999.0f && sc.distance > 0.0f && star.index != 0)
-		star.galaxy->ensure_star_position();
-	if(sc.distance < star.distance)
-		return false;
-	if(sc.need_veins) {
-		star.ensure_themes();
-		star.set_vein_mask();
-		if((star.vein_mask & sc.need_veins) != sc.need_veins)
-			return false;
-	}
-	if(sc.planets.count != 0)
-		star.ensure_planets();
-	for(std::size_t i=0;i<sc.planets.count;++i) {
-		const PlanetCondition& pc = manager.planets[manager.references[sc.planets.begin+i].index];
-		if(!check_count(star.planets,pc.satisfy_num,[&](PlanetClassSimple& p) { return check_planet_level_4(p,pc,manager); }))
-			return false;
-	}
-	if(!sc.need_veins)
-		return true;
-	// 恒星缓存由行星生成接口累加；已满足时无需继续生成其他行星。
+static bool check_star_real_veins(StarClassSimple& star,const StarCondition& sc) {
+	// 汇总恒星真实资源前，先补齐相关行星的上界。
 	for(PlanetClassSimple& planet : star.planets) {
 		if(planet.vein_mask & sc.need_veins)
 			planet.ensure_upper_veins(sc.need_veins_amount);
 	}
 	if(missing_veins(sc,star.upper_veins_point,star.upper_veins_amount))
 		return false;
-	// 此前只补齐了足够满足条件的上界，不能用未完成的汇总上界提前否决真实资源。
 	for(PlanetClassSimple& planet : star.planets) {
 		uint16_t missing = missing_veins(sc,star.real_veins_point,star.real_veins_amount);
 		if(!missing)
@@ -221,6 +129,42 @@ static bool check_star_level_4(StarClassSimple& star,const StarCondition& sc,con
 			return false;
 	}
 	return !missing_veins(sc,star.real_veins_point,star.real_veins_amount);
+}
+
+template<int Level>
+static bool check_star_level(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
+	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
+		return false;
+	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
+	if(sc.distance < 999.0f && sc.distance > 0.0f && star.index != 0)
+		star.galaxy->ensure_star_position();
+	if(sc.distance < star.distance)
+		return false;
+	if(sc.nest_num) {
+		star.ensure_nest();
+		if(star.nest_num < sc.nest_num)
+			return false;
+	}
+	if constexpr(Level >= 2) {
+		if(sc.need_veins) {
+			star.ensure_themes();
+			star.set_vein_mask();
+			if((star.vein_mask & sc.need_veins) != sc.need_veins)
+				return false;
+		}
+		if(sc.base_num) {
+			star.ensure_bases();
+			if(star.base_num < sc.base_num)
+				return false;
+		}
+		if(!check_star_planets(star,sc,manager,check_planet_level<Level>))
+			return false;
+	}
+	if constexpr(Level == 3)
+		return !sc.need_veins || check_star_upper_veins(star,sc);
+	if constexpr(Level == 4)
+		return !sc.need_veins || check_star_real_veins(star,sc);
+	return true;
 }
 
 // 行星槽位预先分配，但字段只能在所属恒星完成初始化后访问。
@@ -267,7 +211,7 @@ static void bond_positions(GalaxyClassSimple& galaxy,
 		}
 	} else {
 		const StarCondition& sc = manager.stars[condition.index];
-		for(StarClassSimple& star : galaxy.stars)
+		for(StarClassSimple& star : candidate_range(std::span<StarClassSimple>(galaxy.stars),sc.start_index,sc.end_index))
 			if(check_star(star,sc,manager)) result.push_back(star.position);
 	}
 }
@@ -343,7 +287,7 @@ static void prepare_galaxy_vein_candidates(GalaxyClassSimple& galaxy,const Galax
 			if(!(planet.vein_mask & condition.need_veins))
 				continue;
 			planet.ensure_upper_veins(condition.need_veins_amount);
-			if(!(planet.veins_state & EVeinsState::Real) && (planet.vein_mask & condition.need_veins)) {
+			if(!(planet.state & EPlanetState::RealVein) && (planet.vein_mask & condition.need_veins)) {
 				candidates.push_back(static_cast<int>(&planet-galaxy.planets.data()));
 				for(int i=0;i<14;++i)
 					if(planet.vein_mask & (1<<i))
@@ -447,12 +391,12 @@ struct Stage {
 	CheckMineral mineral;
 };
 
-// 各级核心检查独立实现；公共调度只负责集合、引用、三态结果和逻辑聚合。
+// 恒星和行星检查按级别实例化，调度表保留每级可调用的检查。
 static const Stage stages[] = {
-	{check_star_level_1,nullptr,nullptr},
-	{check_star_level_2,check_planet_level_2,nullptr},
-	{check_star_level_3,check_planet_level_3,check_galaxy_upper_vein},
-	{check_star_level_4,check_planet_level_4,check_galaxy_real_vein}
+	{check_star_level<1>,nullptr,nullptr},
+	{check_star_level<2>,check_planet_level<2>,nullptr},
+	{check_star_level<3>,check_planet_level<3>,check_galaxy_upper_vein},
+	{check_star_level<4>,check_planet_level<4>,check_galaxy_real_vein}
 };
 
 static EnumResult check_core(WorkSpace& workspace,const ConditionManager& manager,ConditionRef ref,int level,bool quick) {
@@ -473,9 +417,8 @@ static EnumResult check_core(WorkSpace& workspace,const ConditionManager& manage
 	}
 	case ConditionType::Star: {
 		const StarCondition& condition = manager.stars[ref.index];
-		if(!condition.satisfy_num)
-			return EnumResult::True;
-		passed = check_count(galaxy.stars,condition.satisfy_num,[&](StarClassSimple& star) {
+		const std::span<StarClassSimple> candidates = candidate_range(std::span<StarClassSimple>(galaxy.stars),condition.start_index,condition.end_index);
+		passed = check_count(candidates,condition.satisfy_num,[&](StarClassSimple& star) {
 			return stage.star(star,condition,manager);
 		});
 		complete_level = condition.level;
@@ -483,8 +426,6 @@ static EnumResult check_core(WorkSpace& workspace,const ConditionManager& manage
 	}
 	case ConditionType::Planet: {
 		const PlanetCondition& condition = manager.planets[ref.index];
-		if(!condition.satisfy_num)
-			return EnumResult::True;
 		if(!stage.planet)
 			return EnumResult::Unknown;
 		passed = check_planet_count(galaxy,condition.satisfy_num,[&](PlanetClassSimple& planet) {
@@ -495,8 +436,6 @@ static EnumResult check_core(WorkSpace& workspace,const ConditionManager& manage
 	}
 	case ConditionType::Bond: {
 		const BondCondition& condition = manager.bonds[ref.index];
-		if(condition.satisfy_num <= 0)
-			return EnumResult::True;
 		if(!stage.planet)
 			return EnumResult::Unknown;
 		passed = check_bond(workspace,condition,stage.planet,stage.star,manager);
@@ -513,16 +452,16 @@ static EnumResult check_core(WorkSpace& workspace,const ConditionManager& manage
 	return level >= complete_level ? EnumResult::True : EnumResult::Unknown;
 }
 
-bool check_seed(const SeedStructSimple& seed,const ConditionManager& conditions,bool quick) {
+bool check_seed(const SeedStruct& seed,const ConditionManager& conditions,bool quick) {
 	WorkSpace workspace;
 	return check_seed(seed,conditions,quick,workspace);
 }
 
-bool check_seed(const SeedStructSimple& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace) {
+bool check_seed(const SeedStruct& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace) {
 	return check_seed(seed,conditions,quick,workspace,0);
 }
 
-bool check_seed(const SeedStructSimple& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace,std::size_t start_index) {
+bool check_seed(const SeedStruct& seed,const ConditionManager& conditions,bool quick,WorkSpace& workspace,std::size_t start_index) {
 	workspace.results.reset(conditions.core_conditions.size());
 	workspace.bond_positions1.clear();
 	workspace.bond_positions2.clear();

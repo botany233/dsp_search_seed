@@ -73,7 +73,7 @@ public:
 		SeedPage& page = pages[page_idx];
 		return page.add_seed(offset);
 	}
-	
+
 	bool del_seed(int seed_id,int star_num) {
 		int page_idx = (seed_id / 1000000) * 33 + (star_num - 32);
 		int offset = seed_id % 1000000;

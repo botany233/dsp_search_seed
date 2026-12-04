@@ -313,7 +313,7 @@ GalaxyData get_galaxy_data(const SeedStruct& seed,bool quick)
 	return galaxy_data;
 }
 
-GalaxyData get_galaxy_data_fast(const SeedStructSimple& seed,bool quick,int gen_planet_num,unsigned short vein_mask)
+GalaxyData get_galaxy_data_fast(const SeedStruct& seed,bool quick,int gen_planet_num,unsigned short vein_mask)
 {
 	GalaxyClassSimple galaxy;
 	galaxy.init(seed);
@@ -321,9 +321,11 @@ GalaxyData get_galaxy_data_fast(const SeedStructSimple& seed,bool quick,int gen_
 	galaxy.ensure_star_position();
 	const int count = gen_planet_num < 0 ? seed.star_num : std::min(gen_planet_num,int(seed.star_num));
 	for(int i=0;i<count;++i) {
-		galaxy.stars[i].ensure_planets();
-		galaxy.stars[i].ensure_themes();
-		for(PlanetClassSimple& planet : galaxy.stars[i].planets) {
+		StarClassSimple& star = galaxy.stars[i];
+		star.ensure_themes();
+		if(seed.is_combat_mode)
+			star.ensure_bases();
+		for(PlanetClassSimple& planet : star.planets) {
 			if(planet.vein_mask & vein_mask) {
 				if(quick) planet.ensure_upper_veins(true);
 				else planet.ensure_real_veins();
@@ -338,9 +340,16 @@ GalaxyData get_galaxy_data_fast(const SeedStructSimple& seed,bool quick,int gen_
 	galaxy_data.resource_rate = galaxy.resource_multiplier;
 
 	galaxy_data.stars.reserve(seed.star_num);
-	for(const StarClassSimple& star: galaxy.stars) {
+	for(StarClassSimple& star: galaxy.stars) {
 		StarData star_data{};
 		star_data.star_index = star.index;
+		if(seed.is_combat_mode) {
+			star.ensure_nest();
+			star_data.nest_num = star.nest_num;
+			star_data.base_num = star.base_num;
+			galaxy_data.nest_num += star_data.nest_num;
+			galaxy_data.base_num += star_data.base_num;
+		}
 		star_data.type_id = star.type_id;
 		star_data.type = StarClass::type_names[star_data.type_id];
 		star_data.seed = star.seed;
@@ -359,35 +368,34 @@ GalaxyData get_galaxy_data_fast(const SeedStructSimple& seed,bool quick,int gen_
 			galaxy_data.veins_point[i] += star_data.veins_point[i];
 			galaxy_data.veins_amount[i] += star_data.veins_amount[i];
 		}
-		if(!star.planets_initialized) {
-			galaxy_data.stars.push_back(star_data);
-			continue;
-		}
-		star_data.planets.reserve(star.planets.size());
-		for(const PlanetClassSimple& planet: star.planets) {
-			PlanetData planet_data{};
-			planet_data.star_index = star.index;
-			planet_data.planet_index = planet.index;
-			const ThemeProto& theme = LDB.Select(planet.theme);
-			planet_data.type = theme.DisplayName;
-			planet_data.type_id = theme.TypeId;
-			planet_data.singularity = planet.singularity;
-			planet_data.is_gas = planet.type == EPlanetType::Gas;
-			planet_data.seed = planet.seed;
-			planet_data.liquid = planet.waterItemId & 3;
-			planet_data.dsp_level = planet.dsp_level;
-			planet_data.radius = planet.orbitRadius;
-			planet_data.pos_m[0] = planet.star->uPosition.x;
-			planet_data.pos_m[1] = planet.star->uPosition.y;
-			planet_data.pos_m[2] = planet.star->uPosition.z;
-			planet_data.pos_ly[0] = planet.star->position.x;
-			planet_data.pos_ly[1] = planet.star->position.y;
-			planet_data.pos_ly[2] = planet.star->position.z;
-			for(int i=0;i<14;i++) {
-				planet_data.veins_point[i] = planet.veins_point[i];
-				planet_data.veins_amount[i] = planet.veins_amount[i];
+		if(star.state & EStarState::Planets) {
+			star_data.planets.reserve(star.planets.size());
+			for(const PlanetClassSimple& planet: star.planets) {
+				PlanetData planet_data{};
+				planet_data.star_index = star.index;
+				planet_data.planet_index = planet.index;
+				planet_data.base_num = planet.base_num;
+				const ThemeProto& theme = LDB.Select(planet.theme);
+				planet_data.type = theme.DisplayName;
+				planet_data.type_id = theme.TypeId;
+				planet_data.singularity = planet.singularity;
+				planet_data.is_gas = planet.type == EPlanetType::Gas;
+				planet_data.seed = planet.seed;
+				planet_data.liquid = planet.waterItemId & 3;
+				planet_data.dsp_level = planet.dsp_level;
+				planet_data.radius = planet.orbitRadius;
+				planet_data.pos_m[0] = planet.star->uPosition.x;
+				planet_data.pos_m[1] = planet.star->uPosition.y;
+				planet_data.pos_m[2] = planet.star->uPosition.z;
+				planet_data.pos_ly[0] = planet.star->position.x;
+				planet_data.pos_ly[1] = planet.star->position.y;
+				planet_data.pos_ly[2] = planet.star->position.z;
+				for(int i=0;i<14;i++) {
+					planet_data.veins_point[i] = planet.veins_point[i];
+					planet_data.veins_amount[i] = planet.veins_amount[i];
+				}
+				star_data.planets.push_back(planet_data);
 			}
-			star_data.planets.push_back(planet_data);
 		}
 		galaxy_data.stars.push_back(star_data);
 	}
@@ -403,4 +411,3 @@ GalaxyData get_galaxy_data_fast(const SeedStructSimple& seed,bool quick,int gen_
 	}
 	return galaxy_data;
 }
-

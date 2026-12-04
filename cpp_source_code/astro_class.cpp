@@ -6,15 +6,18 @@
 #include <unordered_map>
 #include "astro_class.hpp"
 #include "PlanetAlgorithm.hpp"
+#include "src/RandomTable.hpp"
+#include "src/SystemRandom.hpp"
 
 bool PlanetClassSimple::ensure_theme() {
-	if(theme != 0)
+	if(state & EPlanetState::Theme)
 		return false;
 	// 同一恒星的主题按前序结果排除，先补齐前序行星，再生成自身主题。
-	while(star->themed_planet_count <= index) {
-		star->planets[star->themed_planet_count].generate_theme();
-		star->themed_planet_count++;
-	}
+	int first = index;
+	while(first > 0 && !(star->planets[first - 1].state & EPlanetState::Theme))
+		--first;
+	for(int i = first; i <= index; ++i)
+		star->planets[i].generate_theme();
 	return true;
 }
 
@@ -127,7 +130,8 @@ void PlanetClassSimple::generate_theme() {
 	this->type_mask = 1 << themeProto1.TypeId;
 	this->vein_mask = (type == EPlanetType::Gas)? 0 : (planet_veins_mask[themeProto1.ID - 1] | star_veins_mask[star->type_id]);
 	if(type == EPlanetType::Gas)
-		veins_state |= EVeinsState::Real;
+		state |= EPlanetState::RealVein;
+	state |= EPlanetState::Theme;
 }
 
 void StarClassSimple::ensure_planets() {
@@ -266,7 +270,7 @@ void PlanetClassSimple::generate_upper_points() {
 		star->upper_veins_point[i] += veins_point[i];
 		star->galaxy->upper_veins_point[i] += veins_point[i];
 	}
-	veins_state |= EVeinsState::UpperPoints;
+	state |= EPlanetState::UpperVeinPoint;
 	vein_mask = get_planet_vein_mask(*this);
 }
 
@@ -316,19 +320,19 @@ void PlanetClassSimple::generate_upper_amount() {
 		star->upper_veins_amount[i] += veins_amount[i];
 		star->galaxy->upper_veins_amount[i] += veins_amount[i];
 	}
-	veins_state |= EVeinsState::UpperAmounts;
+	state |= EPlanetState::UpperVeinAmounts;
 }
 
 bool PlanetClassSimple::ensure_upper_veins(bool amount) {
-	if(veins_state & (EVeinsState::UpperAmounts | EVeinsState::Real))
+	if(state & (EPlanetState::UpperVeinAmounts | EPlanetState::RealVein))
 		return false;
 	ensure_theme();
 	bool is_gen = false;
-	if(!(veins_state & EVeinsState::UpperPoints)) {
+	if(!(state & EPlanetState::UpperVeinPoint)) {
 		generate_upper_points();
 		is_gen = true;
 	}
-	if(amount && !(veins_state & EVeinsState::UpperAmounts)) {
+	if(amount && !(state & EPlanetState::UpperVeinAmounts)) {
 		generate_upper_amount();
 		is_gen = true;
 	}
@@ -336,7 +340,7 @@ bool PlanetClassSimple::ensure_upper_veins(bool amount) {
 }
 
 bool PlanetClassSimple::ensure_real_veins() {
-	if(veins_state & EVeinsState::Real)
+	if(state & EPlanetState::RealVein)
 		return false;
 	// 出生主题影响出生点和矿脉分支，真实资源生成前必须确定出生星球。
 	star->galaxy->stars[0].ensure_planets();
@@ -352,8 +356,8 @@ bool PlanetClassSimple::ensure_real_veins() {
 		generate_planet_veins(*this);
 	}
 	// 恒星与星系汇总只在生成接口中更新，避免调度器重复累计。
-	const bool upper_point_before = static_cast<bool>(veins_state & EVeinsState::UpperPoints);
-	const bool upper_amount_before = static_cast<bool>(veins_state & EVeinsState::UpperAmounts);
+	const bool upper_point_before = static_cast<bool>(state & EPlanetState::UpperVeinPoint);
+	const bool upper_amount_before = static_cast<bool>(state & EPlanetState::UpperVeinAmounts);
 	for(int i=0;i<14;i++) {
 		star->real_veins_point[i] += veins_point[i];
 		star->real_veins_amount[i] += veins_amount[i];
@@ -368,7 +372,7 @@ bool PlanetClassSimple::ensure_real_veins() {
 		star->galaxy->upper_veins_amount[i] -= upper_amount_before ? upper_vein_amount[i] : 0;
 		star->galaxy->upper_veins_amount[i] += veins_amount[i];
 	}
-	veins_state |= EVeinsState::Real;
+	state |= EPlanetState::RealVein;
 	vein_mask = get_planet_vein_mask(*this);
 	star->set_vein_mask();
 	return true;
@@ -385,7 +389,8 @@ void PlanetClassSimple::init(StarClassSimple& parent,int index,int orbitAround,i
 	planet.mod_x = planet.mod_y = 0.0;
 	planet.orbitAroundPlanet = nullptr;
 	planet.moons = {};
-	planet.veins_state = EVeinsState::NoVeins;
+	planet.state = EPlanetState::None;
+	planet.base_num = 0;
 	planet.veins_point.fill(0);
 	planet.veins_amount.fill(0);
 	DotNet35Random dotNet35Random(info_seed);
@@ -538,8 +543,9 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 	star.uPosition = VectorLF3::zero();
 	star.luminosity = star.radius = star.habitableRadius = star.orbitScaler = 1.0f;
 	star.dysonRadius = 10.0f;
-	star.themed_planet_count = 0;
-	star.planets_initialized = false;
+	star.state = parent.is_combat_mode ? EStarState::None : (EStarState::DarkFogNest | EStarState::DarkFogBase);
+	star.nest_num = star.base_num = star.maxHiveCount = star.darkfog_seed = 0;
+	star.safetyFactor = star.color = 0.0f;
 	star.upper_veins_point.fill(0);
 	star.upper_veins_amount.fill(0);
 	star.real_veins_point.fill(0);
@@ -566,6 +572,7 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 		double num3 = (dotNet35Random2.NextDouble() - 0.5) * 0.2;
 		double num4 = dotNet35Random2.NextDouble() * 0.2 + 0.9;
 		double y = dotNet35Random2.NextDouble() * 0.4 - 0.2;
+		star.darkfog_seed = dotNet35Random2.Next();
 		double num5 = Math.Pow(2.0,y);
 		float num6 = Mathf.Lerp(-0.98f,0.88f,level);
 		float averageValue = ((double)num6 >= 0.0) ? num6 + 0.65f : num6 - 0.65f;
@@ -629,6 +636,7 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 		else if((num10 < -4.0))
 			num10 = -4.0;
 		star.spectr = (ESpectrType)Mathf.RoundToInt((float)num10 + 4.0f);
+		star.color = Mathf.Clamp01(static_cast<float>((static_cast<double>(static_cast<float>(num10)) + 3.5) * static_cast<double>(0.2f)));
 		star.luminosity = Mathf.Pow(num9,0.7f);
 		star.radius = (float)(Math.Pow((double)star.mass,0.4) * num5);
 		float p2 = (float)num10 + 2.0f;
@@ -667,6 +675,7 @@ void StarClassSimple::init_birth(int seed) {
 	double rt = dotNet35Random2.NextDouble();
 	double num2 = dotNet35Random2.NextDouble() * 0.2 + 0.9;
 	double num3 = Math.Pow(2.0,dotNet35Random2.NextDouble() * 0.4 - 0.2);
+	birthStar.darkfog_seed = dotNet35Random2.Next();
 	float p1 = Mathf.Clamp((RandNormal(0.0f,0.08f,r1,r2)),-0.2f,0.2f);
 	birthStar.mass = Mathf.Pow(2.0f,p1);
 	birthStar.age = (float)(num1 * 0.4 + 0.3);
@@ -680,6 +689,7 @@ void StarClassSimple::init_birth(int seed) {
 	else if((num5 < -4.0))
 		num5 = -4.0;
 	birthStar.spectr = (ESpectrType)Mathf.RoundToInt((float)num5 + 4.0f);
+	birthStar.color = Mathf.Clamp01(static_cast<float>((static_cast<double>(static_cast<float>(num5)) + 3.5) * static_cast<double>(0.2f)));
 	birthStar.luminosity = Mathf.Pow(num4,0.7f);
 	birthStar.radius = (float)(Math.Pow((double)birthStar.mass,0.4) * num3);
 	float p2 = (float)num5 + 2.0f;
@@ -697,7 +707,7 @@ void StarClassSimple::init_birth(int seed) {
 }
 
 void StarClassSimple::init_planets() {
-	if(planets_initialized)
+	if(state & EStarState::Planets)
 		return;
 	// 调用者保证前序恒星已完成行星初始化，宜居数量可直接沿用星系累计值。
 	DotNet35Random dotNet35Random1(this->seed);
@@ -962,7 +972,7 @@ void StarClassSimple::init_planets() {
 			}
 		}
 	}
-	planets_initialized = true;
+	state |= EStarState::Planets;
 	// 整颗恒星完成后才发布前缀，判断器不会访问尚未 init 的行星槽位。
 	galaxy->generated_stars = this->index+1;
 	galaxy->generated_planets += planet_count;
@@ -977,8 +987,338 @@ void StarClassSimple::set_vein_mask() {
 
 void StarClassSimple::ensure_themes() {
 	ensure_planets();
-	if(themed_planet_count < planets.size())
+	if(!planets.empty())
 		planets.back().ensure_theme();
+}
+
+static float initial_hive_safety(const StarClassSimple& star,double roll) {
+	float danger = Mathf.Pow(star.color,1.3f);
+	float distance = static_cast<float>(star.position.magnitude());
+	distance = Mathf.Clamp(static_cast<float>((static_cast<double>(distance) - 2.0) / 20.0),0.0f,2.5f);
+	if(distance > 1.0f) {
+		distance = Mathf.Log(distance) + 1.0f;
+		distance = Mathf.Log(distance) + 1.0f;
+	}
+	distance /= 1.4f;
+	switch(star.type) {
+	case EStarType::BlackHole:
+		danger = 5.0f;
+		break;
+	case EStarType::NeutronStar:
+		danger = 1.7f;
+		break;
+	case EStarType::WhiteDwarf:
+		danger = 1.2f;
+		break;
+	case EStarType::GiantStar:
+		danger = Mathf.Max(0.6f,danger);
+		break;
+	default:
+		if(star.spectr == ESpectrType::O)
+			danger += 0.05f;
+		break;
+	}
+	danger *= 0.9f;
+	danger += 0.07f;
+	return Mathf.Clamp01(static_cast<float>(1.0 - static_cast<double>(Mathf.Pow(danger,0.73f)) * Mathf.Pow(distance,0.27f)
+		+ static_cast<double>(static_cast<float>(roll)) * 0.08f - 0.04f));
+}
+
+static void generate_initial_nests(StarClassSimple& star,bool is_birth_star,float initial_colonize,float max_density) {
+	DotNet35Random random(star.darkfog_seed);
+	const double safety_roll = random.NextDouble();
+	star.safetyFactor = is_birth_star
+		? static_cast<float>(static_cast<double>(0.847f) + static_cast<double>(static_cast<float>(safety_roll)) * 0.026f)
+		: initial_hive_safety(star,safety_roll);
+
+	const int density_roll = random.Next(0,1000);
+	const bool epic_hive = star.type == EStarType::BlackHole || star.type == EStarType::NeutronStar;
+	const int max_hive_count = static_cast<int>(static_cast<double>(max_density) * (epic_hive ? 2 : 1) * 1000.0
+		+ density_roll + 0.5) / 1000;
+	star.maxHiveCount = max_hive_count;
+	int count = 0;
+	if(initial_colonize >= 0.015f) {
+		float average;
+		float deviation = 0.5f;
+		int min_count = 0;
+		if(is_birth_star) {
+			min_count = static_cast<double>(initial_colonize) * max_hive_count < 0.7f ? 0 : 1;
+			average = static_cast<float>(static_cast<double>(0.6f) * initial_colonize * max_hive_count);
+			if(average < 1.0f)
+				deviation = static_cast<float>(static_cast<double>(Mathf.Sqrt(average)) * 0.29f + 0.21f);
+			else
+				average = Mathf.Min(average,static_cast<float>(max_hive_count));
+		} else {
+			const float safety = Mathf.Pow(Mathf.Clamp01(static_cast<float>(static_cast<double>(star.safetyFactor) * 1.05f - 0.15f)),0.82f);
+			float colonize = static_cast<float>(static_cast<double>(Mathf.Clamp01(static_cast<float>(
+				1.0 - safety - static_cast<double>(max_hive_count - 1) * 0.05f)))
+				* (static_cast<double>(1.1f) - static_cast<double>(max_hive_count) * 0.1f));
+			if(initial_colonize <= 1.0f) {
+				colonize *= initial_colonize;
+			} else {
+				const double extra = static_cast<double>(initial_colonize) - 1.0;
+				colonize = Mathf.Lerp(colonize,static_cast<float>(1.0 + extra * 0.2f),static_cast<float>(extra * 0.5));
+			}
+			switch(star.type) {
+			case EStarType::GiantStar:
+				colonize *= 1.2f;
+				break;
+			case EStarType::WhiteDwarf:
+				colonize *= 1.4f;
+				break;
+			case EStarType::NeutronStar:
+				colonize *= 1.6f;
+				break;
+			case EStarType::BlackHole:
+				colonize *= 1.8f;
+				break;
+			default:
+				if(star.spectr == ESpectrType::O)
+					colonize *= 1.1f;
+				break;
+			}
+			average = Mathf.Min(colonize * max_hive_count,max_hive_count + 0.75f);
+			if(static_cast<double>(average) <= 0.01)
+				deviation = 0.0f;
+			else if(average < 1.0f)
+				deviation = static_cast<float>(static_cast<double>(Mathf.Sqrt(average)) * 0.29f + 0.21f);
+			else if(average > 1.0f)
+				deviation = static_cast<float>(0.3f + static_cast<double>(0.2f) * average);
+		}
+		// 首次抽样后，出生恒星最多重抽 16 次，其他恒星最多重抽 64 次。
+		int retries = is_birth_star ? 16 : 64;
+		do {
+			const double r1 = random.NextDouble();
+			const double r2 = random.NextDouble();
+			count = static_cast<int>(static_cast<double>(RandNormal(average,deviation,r1,r2)) + 0.5);
+		} while(retries-- > 0 && (count < 0 || count > max_hive_count));
+		count = std::clamp(count,min_count,max_hive_count);
+	}
+	if(star.type == EStarType::BlackHole) {
+		const int minimum = static_cast<int>(static_cast<double>(max_density) * 1000.0 + density_roll + 0.5) / 1000;
+		count = std::max(count,std::max(1,minimum));
+	}
+	// SpaceSector.SetForNewGame 只在前 100 颗恒星创建初始巢穴。
+	star.nest_num = star.index < 100 ? count : 0;
+}
+
+void StarClassSimple::ensure_nest() {
+	if(state & EStarState::DarkFogNest)
+		return;
+	if(galaxy->is_combat_mode) {
+		const bool is_birth_star = index == 0;
+		if(!is_birth_star)
+			galaxy->ensure_star_position();
+		generate_initial_nests(*this,is_birth_star,galaxy->initial_colonize,galaxy->max_density);
+	}
+	state |= EStarState::DarkFogNest;
+}
+
+static int initial_growth_to_ticks(int growth_ticks,double build_speed) {
+	double growth_speed = std::max(build_speed,0.01);
+	if(growth_speed < 1.0)
+		growth_speed = Math.Pow(growth_speed,0.7);
+	const double early_speed = std::max(growth_speed,1.0);
+	const double early_ticks = growth_ticks / early_speed;
+	if(early_ticks < 3600.0)
+		return static_cast<int>(early_ticks + 0.9999);
+	growth_ticks -= static_cast<int>(3600.0 * early_speed + 0.9999);
+	return static_cast<int>(growth_ticks / growth_speed + 3600.9999);
+}
+
+static int ticks_to_build_chances(int ticks,double build_speed) {
+	const double early_speed = std::max(build_speed,1.0);
+	if(ticks < 3600)
+		return static_cast<int>(ticks * early_speed + 0.9999);
+	return static_cast<int>(3600.0 * early_speed + (ticks - 3600) * build_speed + 0.9999);
+}
+
+static float virtual_hive_matter_demand(int chances) {
+	// EnemyDFConfigs.cs 中的 VirtualHiveMatterDamandByTime。
+	static constexpr float demand[] = {
+		0.0f, 15.5f, 29.0f, 43.6f, 58.1f, 72.6f, 87.1f, 101.7f, 116.2f, 130.7f,
+		145.2f, 159.7f, 174.3f, 189.7f, 164.4f, 189.0f, 246.7f, 275.8f, 198.4f, 160.8f,
+		170.6f, 169.4f, 134.1f, 121.1f, 143.6f, 135.0f, 167.6f, 139.3f, 126.0f, 108.4f,
+		97.0f, 98.6f, 105.6f, 108.5f, 114.8f, 119.3f, 116.7f, 115.6f, 121.4f, 121.4f,
+		124.2f, 125.5f, 127.7f, 123.7f, 125.4f, 118.0f, 109.1f, 119.1f, 116.0f, 111.9f,
+		110.3f, 122.4f, 142.9f, 154.1f, 147.8f, 140.0f, 134.7f, 124.2f, 121.7f, 130.1f,
+		142.2f, 157.7f, 170.8f, 171.1f, 178.2f, 202.6f, 225.2f, 248.8f, 264.5f, 234.2f,
+		210.9f, 214.5f, 250.4f, 261.6f, 239.7f, 243.2f, 231.7f, 230.8f, 224.0f, 238.2f,
+		263.7f, 247.4f, 257.7f, 258.2f, 247.3f, 228.2f, 236.2f, 243.8f, 239.7f, 234.4f,
+		239.7f, 239.0f, 236.3f, 232.1f, 234.2f, 233.1f, 229.0f, 220.8f, 210.9f, 221.1f,
+		223.5f, 220.0f, 221.2f, 234.1f, 239.7f, 245.3f, 239.4f, 253.1f, 253.3f, 251.2f,
+		264.4f, 287.6f, 285.2f, 305.7f, 318.5f, 308.4f, 307.0f, 297.3f, 284.4f, 281.5f,
+		271.2f, 259.7f, 254.6f, 243.4f, 239.9f, 236.3f, 232.7f, 233.4f, 236.2f, 241.9f,
+		244.0f, 245.8f, 251.8f, 258.5f, 257.2f, 251.2f, 243.7f, 238.7f, 232.8f, 228.5f,
+		226.1f, 224.7f, 224.5f, 224.4f, 224.3f, 222.4f, 222.4f, 228.1f, 233.8f, 238.0f,
+		238.9f, 247.2f, 266.0f, 289.0f, 297.0f, 290.0f, 283.4f, 273.0f, 271.9f, 296.3f,
+		288.7f, 287.5f, 288.1f, 287.6f, 286.3f, 288.7f, 290.2f, 289.1f, 287.8f, 288.7f,
+		288.3f, 287.7f, 294.3f, 295.7f, 293.0f, 296.9f, 300.9f, 298.0f, 295.3f, 298.7f,
+		301.1f, 299.9f, 290.8f, 286.6f, 292.3f, 306.0f, 305.0f, 302.8f, 305.4f, 302.8f,
+		306.2f, 326.5f, 325.4f, 326.7f, 326.7f, 327.0f, 327.0f, 328.0f, 327.5f, 326.8f,
+		327.1f, 325.7f, 324.9f, 325.1f, 323.3f, 323.3f, 321.6f, 322.1f, 320.7f, 320.3f,
+		318.7f, 318.2f, 319.7f, 319.2f, 319.0f, 319.2f, 320.0f, 327.7f, 343.8f, 342.4f,
+		343.5f, 344.0f, 342.3f, 343.9f, 344.2f, 342.3f, 345.1f, 344.2f, 342.9f, 342.6f,
+		343.1f, 343.4f, 342.6f, 343.2f, 344.2f, 343.0f, 344.4f, 344.9f, 343.8f, 348.9f,
+		369.2f, 369.2f, 369.2f, 368.3f, 367.6f, 368.0f, 369.0f, 368.2f, 368.5f, 367.6f,
+		368.8f, 369.0f, 368.9f, 368.6f, 369.3f, 368.0f, 368.3f, 369.2f, 367.1f, 367.5f,
+		368.6f, 367.9f, 368.6f, 367.6f, 368.5f, 367.7f, 369.3f, 368.1f, 368.7f, 367.6f,
+		368.1f, 368.2f, 368.1f, 368.9f, 368.8f, 369.4f, 368.8f, 368.6f, 368.8f, 371.4f,
+		394.6f, 394.2f, 393.6f, 393.8f, 394.0f, 394.3f, 394.2f, 394.1f, 393.9f, 394.2f,
+		393.7f, 394.2f, 394.4f, 393.5f, 394.1f, 393.5f, 393.3f, 394.0f, 393.7f, 394.4f,
+		393.7f, 394.0f, 394.2f, 393.6f, 394.1f, 394.0f, 394.0f, 394.1f, 394.5f, 393.8f,
+		393.8f, 394.5f, 393.9f, 393.6f, 393.5f, 393.9f, 394.4f, 394.2f, 393.9f, 393.8f,
+		394.3f, 393.6f, 393.5f, 393.5f, 393.5f, 394.0f, 394.3f, 394.1f, 394.5f, 394.5f,
+		394.3f, 393.3f, 394.0f, 394.0f, 394.1f, 394.2f, 393.9f, 394.3f, 393.9f, 394.2f,
+		393.6f, 394.0f, 394.6f, 394.1f, 393.6f, 394.4f, 394.0f, 408.1f, 420.3f, 420.3f,
+		420.3f, 420.3f, 420.3f, 420.3f, 420.3f, 420.3f, 420.3f, 420.3f, 420.3f, 420.3f,
+		420.3f
+	};
+	return demand[std::clamp(chances / 600,0,static_cast<int>(std::size(demand)) - 1)];
+}
+
+static int initial_hive_seed(int star_seed,int hive_index) {
+	std::uint32_t seed = static_cast<std::uint32_t>(star_seed) * 305419896u + static_cast<std::uint32_t>(hive_index);
+	if(seed == 0x80000000u)
+		seed = 0;
+	if(seed > 0x80000000u)
+		seed = 0u - seed;
+	return static_cast<int>(seed & 0x0FFFFFFFu);
+}
+
+static Vector3 initial_relay_bias(const PlanetClassSimple& planet,bool is_birth_planet) {
+	DotNet35Random random(planet.seed);
+	for(int i = 0; i < 4; ++i)
+		random.Next();
+	const int birth_seed = random.Next();
+	if(is_birth_planet) {
+		Vector3 birth_point;
+		planet_algorithm_detail::with_algorithm(planet.algoId,[&](PlanetAlgorithm& algorithm) {
+			algorithm.GenerateTerrain(planet);
+			birth_point = std::get<0>(algorithm.GenBirthPoints(planet,birth_seed,planet.star->uPosition));
+		});
+		birth_point.Normalize();
+		return (birth_point * 0.75f) * 2.0f;
+	}
+
+	DotNet35Random bias_random(random.Next());
+	const float x = static_cast<float>(static_cast<double>(static_cast<float>(bias_random.NextDouble())) * 2.0 - 1.0);
+	const float y = static_cast<float>(bias_random.NextDouble()) - 0.5f;
+	const float z = static_cast<float>(static_cast<double>(static_cast<float>(bias_random.NextDouble())) * 2.0 - 1.0);
+	Vector3 bias(x,y,z);
+	bias.Normalize();
+	bias *= static_cast<float>(bias_random.NextDouble() * 0.4 + 0.2);
+	return bias * 0.97f;
+}
+
+static double initial_relay_distance_squared(const Vector3& landing,double x,double y,double z) {
+	const Vector3 delta(static_cast<float>(landing.x - x),static_cast<float>(landing.y - y),static_cast<float>(landing.z - z));
+	return static_cast<double>(delta.x) * delta.x + static_cast<double>(delta.y) * delta.y
+		+ static_cast<double>(delta.z) * delta.z;
+}
+
+static void place_initial_relay(SystemRandom& random,const Vector3& bias,float radius,std::vector<Vector3>& landings) {
+	// 基地初始成长和朝向各消耗一次随机值。
+	random.NextDouble();
+	random.NextDouble();
+	for(int attempt = 0; attempt < 80; ++attempt) {
+		double x,y,z,length_squared;
+		do {
+			x = random.NextDouble() * 2.0 - 1.0;
+			y = random.NextDouble() * 2.0 - 1.0;
+			z = random.NextDouble() * 2.0 - 1.0;
+			length_squared = x * x + y * y + z * z;
+		} while(length_squared == 0.0 || length_squared > 1.0);
+		x -= bias.x;
+		y -= bias.y;
+		z -= bias.z;
+		const double scale = radius / Math.Sqrt(x * x + y * y + z * z);
+		x *= scale;
+		y *= scale;
+		z *= scale;
+		bool occupied = false;
+		for(const Vector3& landing : landings) {
+			const double distance_squared = initial_relay_distance_squared(landing,x,y,z);
+			if(distance_squared < 11664.0f) {
+				occupied = true;
+				break;
+			}
+		}
+		if(!occupied) {
+			landings.emplace_back(static_cast<float>(x),static_cast<float>(y),static_cast<float>(z));
+			random.Next(250001); // 中继站建造器能量。
+			return;
+		}
+	}
+}
+
+void StarClassSimple::ensure_bases() {
+	if(state & EStarState::DarkFogBase)
+		return;
+	ensure_nest();
+	if(nest_num == 0) {
+		state |= EStarState::DarkFogBase;
+		return;
+	}
+
+	ensure_themes();
+	const float max_density = galaxy->max_density;
+	const float initial_growth = galaxy->initial_growth;
+	const double build_speed = static_cast<double>(galaxy->growth_speed_factor) / 2.0;
+	struct RelayLandings {
+		std::vector<Vector3> positions;
+		Vector3 bias;
+		bool bias_ready = false;
+	};
+	std::vector<RelayLandings> landings(planets.size());
+	int hive_adjustment = 2 - nest_num;
+	hive_adjustment = std::max(hive_adjustment >= 0 ? hive_adjustment * 2 : (hive_adjustment - 2) / 2,-3);
+	const int planet_limit = std::max(maxHiveCount > 5 ? 12 - maxHiveCount : 7,1);
+	const double danger = 1.0 - safetyFactor;
+	const float growth = Mathf.Pow(static_cast<float>(danger),1.4f);
+	const float relay_factor = static_cast<float>((danger * 0.6f + 0.8f)
+		* (1.0 + 0.125f * (static_cast<double>(max_density) - 1.0)));
+	for(int hive_index = 0; hive_index < nest_num; ++hive_index) {
+		const int hive_seed = initial_hive_seed(seed,hive_index);
+		int table_seed = hive_seed & 0xFFFF;
+		int ticks = 600 + static_cast<int>(static_cast<double>(growth) * 72000.0) + RandomTable::Integer(table_seed,600);
+		ticks = static_cast<int>(static_cast<double>(ticks) * initial_growth);
+		ticks = std::max(4,initial_growth_to_ticks(ticks,build_speed));
+		const int chances = ticks_to_build_chances(ticks,build_speed);
+		const float matter = virtual_hive_matter_demand(chances);
+		const float relay_demand = static_cast<float>((static_cast<double>(matter) + 20.0) / 60.0 * relay_factor);
+		const int ceiling = Mathf.CeilToInt(relay_demand);
+		int quota = ceiling + ticks / 54000 + hive_adjustment;
+		const int relay_limit = (ticks - 300) / 600;
+		quota = std::min(quota,relay_limit);
+
+		SystemRandom random(hive_seed);
+		for(int i = 0; i < planet_num; ++i) {
+			const PlanetClassSimple& planet = planets[i];
+			if(planet.type == EPlanetType::Gas)
+				continue;
+			const bool is_birth_planet = planet.id == galaxy->birthPlanetId;
+			const bool is_last_planet = i == planet_num - 1;
+			const int count = std::min({is_birth_planet ? 1 : (is_last_planet ? quota : (quota + 1) / 2),planet_limit,relay_limit});
+			quota -= count;
+			if(count <= 0)
+				continue;
+
+			RelayLandings& landing = landings[i];
+			if(!landing.bias_ready) {
+				landing.bias = initial_relay_bias(planet,is_birth_planet);
+				landing.bias_ready = true;
+			}
+			for(int j = 0; j < count; ++j)
+				place_initial_relay(random,landing.bias,NORMAL_PLANET_REAL_RADIUS + 70.0f,landing.positions);
+		}
+	}
+
+	for(int i = 0; i < planet_num; ++i) {
+		planets[i].base_num = static_cast<int>(landings[i].positions.size());
+		base_num += planets[i].base_num;
+	}
+	state |= EStarState::DarkFogBase;
 }
 
 void StarClassSimple::SetStarAge(double rn,double rt) {
@@ -989,6 +1329,7 @@ void StarClassSimple::SetStarAge(double rn,double rt) {
 		if(((double)this->mass >= 18.0))
 		{
 			this->type = EStarType::BlackHole;
+			this->color = 1.0f;
 			this->spectr = ESpectrType::X;
 			this->mass = static_cast<float>(static_cast<double>(this->mass) * (static_cast<double>(2.5f) * num2));
 			this->radius *= 1.0f;
@@ -997,6 +1338,7 @@ void StarClassSimple::SetStarAge(double rn,double rt) {
 		} else if(((double)this->mass >= 7.0))
 		{
 			this->type = EStarType::NeutronStar;
+			this->color = 1.0f;
 			this->spectr = ESpectrType::X;
 			this->mass = static_cast<float>(static_cast<double>(this->mass) * (static_cast<double>(0.2f) * num1));
 			this->radius *= 0.15f;
@@ -1006,6 +1348,7 @@ void StarClassSimple::SetStarAge(double rn,double rt) {
 		} else
 		{
 			this->type = EStarType::WhiteDwarf;
+			this->color = 0.7f;
 			this->spectr = ESpectrType::X;
 			this->mass = static_cast<float>(static_cast<double>(this->mass) * (static_cast<double>(0.2f) * num1));
 			this->radius *= 0.2f;
@@ -1029,7 +1372,12 @@ void StarClassSimple::SetStarAge(double rn,double rt) {
 	}
 }
 
-void GalaxyClassSimple::init(const SeedStructSimple& input) {
+void GalaxyClassSimple::init(const SeedStruct& input) {
+	is_combat_mode = input.is_combat_mode;
+	initial_colonize = is_combat_mode ? dark_fog_initial_colonize_rates[input.initial_colonize_index] : 0.0f;
+	max_density = is_combat_mode ? dark_fog_max_density_rates[input.max_density_index] : 0.0f;
+	initial_growth = is_combat_mode ? dark_fog_initial_growth_rates[input.initial_growth_index] : 0.0f;
+	growth_speed_factor = is_combat_mode ? dark_fog_growth_speed_factors[input.growth_speed_factor_index] : 0.0f;
 	int galaxySeed = input.seed_id;
 	int starNum = input.star_num;
 	float resource_rate = resource_rates[input.resource_index];
@@ -1069,9 +1417,10 @@ void GalaxyClassSimple::init(const SeedStructSimple& input) {
 	int num12 = (num11 - 1) / num8;
 	int num13 = num12 / 2;
 	for(int index = 0; index < starCount; ++index) {
+		StarClassSimple& star = stars[index];
 		int seed = dotNet35Random.Next();
 		if(index == 0)
-			stars[index].init(*this,index,seed,EStarType::MainSeqStar,ESpectrType::X);
+			star.init(*this,index,seed,EStarType::MainSeqStar,ESpectrType::X);
 		else {
 			ESpectrType needSpectr = ESpectrType::X;
 			if(index == 3)
@@ -1087,7 +1436,7 @@ void GalaxyClassSimple::init(const SeedStructSimple& input) {
 				needtype = EStarType::NeutronStar;
 			else if(index >= num11)
 				needtype = EStarType::WhiteDwarf;
-			stars[index].init(*this,index,seed,needtype,needSpectr);
+			star.init(*this,index,seed,needtype,needSpectr);
 		}
 	}
 }

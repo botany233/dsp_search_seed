@@ -1,4 +1,35 @@
 #include "PlanetAlgorithm.hpp"
+#include "DSPGen.hpp"
+
+static void galaxy_to_simple(const GalaxyClass& galaxy,GalaxyClassSimple& galaxy_simple) {
+	galaxy_simple.resource_multiplier = galaxy.resource_multiplier;
+	galaxy_simple.is_infinite_resource = galaxy.is_infinite_resource;
+	galaxy_simple.is_rare_resource = galaxy.is_rare_resource;
+	galaxy_simple.birthPlanetId = galaxy.birthPlanetId;
+}
+
+void PlanetAlgorithm::get_veins(const GalaxyClass& galaxy,const StarClass& star,PlanetClass& planet) {
+	PlanetClassSimple planet_simple = planet_to_simple(planet);
+	StarClassSimple star_simple = star_to_simple(star);
+	GalaxyClassSimple galaxy_simple;
+	galaxy_to_simple(galaxy,galaxy_simple);
+	star_simple.galaxy = &galaxy_simple;
+	planet_simple.star = &star_simple;
+	PlanetClassSimple planet_simple_orbit;
+	if(planet.orbitAroundPlanet != nullptr) {
+		planet_simple_orbit = planet_to_simple(*planet.orbitAroundPlanet);
+		planet_simple_orbit.star = &star_simple;
+		planet_simple.orbitAroundPlanet = &planet_simple_orbit;
+	}
+	this->GenerateTerrain(planet_simple);
+	float land_percent = CalcLandPercent(planet_simple);
+	this->GenerateVeins(planet_simple,galaxy.birthPlanetId);
+	for(int i=0; i < 14; i++) {
+		planet.veins_point[i] = planet_simple.veins_point[i];
+		planet.veins_amount[i] = planet_simple.veins_amount[i];
+	}
+	planet.landPercent = land_percent;
+}
 
 Vector3 GalaxyClass::GenerateBirthPoint(const StarClass& star,const PlanetClass& planet,int birth_seed) {
 	PlanetClassSimple planet_simple = planet_to_simple(planet);
