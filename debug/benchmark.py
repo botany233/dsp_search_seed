@@ -14,25 +14,24 @@ set_device_id_c(-1)
 
 galaxy_conditions = []
 for condition_func in benchmark_condition_functions:
-    galaxy_condition, seeds, star_nums, quick = condition_func()
+    sample_seed, galaxy_condition, seeds, star_nums, quick = condition_func()
     galaxy_condition = change_condition_legal(galaxy_condition)
     name = condition_func.__name__
     if quick:
         if not name.endswith("_quick"):
             name += "_quick"
-        galaxy_conditions.append((name, galaxy_condition, seeds, star_nums, True))
+        galaxy_conditions.append((name, sample_seed, galaxy_condition, seeds, star_nums, True))
     else:
         if not name.endswith("_standard"):
             name += "_standard"
-        galaxy_conditions.append((name, galaxy_condition, seeds, star_nums, False))
+        galaxy_conditions.append((name, sample_seed, galaxy_condition, seeds, star_nums, False))
 
 benchmark_results = {name: [] for name, *_ in galaxy_conditions}
 for round_index in range(4):
     print(f"第{round_index + 1}轮测试" + ("（预热，不计入成绩）" if round_index == 0 else ""))
-    for name, galaxy_condition, seeds, star_nums, quick in galaxy_conditions:
+    for name, sample_seed, galaxy_condition, seeds, star_nums, quick in galaxy_conditions:
         flag = perf_counter()
-        seed = SeedStruct(seeds[0], star_nums[0], 10)
-        check_batch_manager = CheckBatchManager(seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, seed, galaxy_condition, quick, cpu_thread)
+        check_batch_manager = CheckBatchManager(seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, sample_seed, galaxy_condition, quick, cpu_thread)
         check_batch_manager.run()
         while check_batch_manager.is_running():
             sleep(0.05)
