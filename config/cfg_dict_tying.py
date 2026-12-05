@@ -165,6 +165,7 @@ class SharedSearchConfig(BaseModel):
     end_star_num: int = 64
     save_name: str = "seed"
     resource_rate: str = "无限"
+    dark_fog_settings: tuple[bool, int, int, int, int] = (False, 4, 0, 4, 2)
     search_mode: Literal[0, 1] = 0  # 0: 范围搜索, 1: 二次搜索
     quick_check: bool = False
 

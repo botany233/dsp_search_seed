@@ -13,6 +13,7 @@ from .worker import SearchThread
 from .progress import UserLayout
 from .import_seed_info import ImportSeedInfo
 from ..Compoents import AutoFixedConfigComboBox
+from ..Compoents.dark_fog_dialog import DarkFogMessageBox
 from ..Compoents.Widgets.line_edit import LimitLineEdit
 from .conditions.editor import SortTreeWidget
 from .conditions.advanced import AdvancedConditionEditor
@@ -61,21 +62,21 @@ class SearchInterface(QFrame):
         self.seed_info_label = ImportSeedInfo(self.seed_manager)
         self.label_seed_range = BodyLabel(tr("search.main.seed_range"))
         self.input_seed_start = LimitLineEdit("start_seed", cfg.config.shared_search, min_value=0, max_value=99999999, default_value=0, empty_invisible=False)
-        self.input_seed_start.setMaximumWidth(125)
-        # self.input_seed_start.setMinimumWidth(80)
+        self.input_seed_start.setMaximumWidth(100)
         self.input_seed_end = LimitLineEdit("end_seed", cfg.config.shared_search, min_value=0, max_value=99999999, default_value=99999, empty_invisible=False)
-        self.input_seed_end.setMaximumWidth(125)
-        # self.input_seed_end.setMinimumWidth(80)
+        self.input_seed_end.setMaximumWidth(100)
         self.label_star_num = BodyLabel(tr("search.main.star_count"))
         self.input_star_num_start = LimitLineEdit("start_star_num", cfg.config.shared_search, min_value=32, max_value=64, default_value=32, empty_invisible=False)
         self.input_star_num_end = LimitLineEdit("end_star_num", cfg.config.shared_search, min_value=32, max_value=64, default_value=64, empty_invisible=False)
         for editor in (self.input_star_num_start, self.input_star_num_end):
-            # 在原有两位数字、文本边距和边框留白宽度基础上加倍。
+            # 按原宽度的 70% 保留随字体缩放的留白。
             margins = editor.textMargins()
-            editor.setFixedWidth(2 * (editor.fontMetrics().horizontalAdvance("64")
-                                     + margins.left() + margins.right() + 24))
+            editor.setFixedWidth(round(1.4 * (editor.fontMetrics().horizontalAdvance("64")
+                                             + margins.left() + margins.right() + 24)))
         self.label_resource_rate = BodyLabel(tr("search.main.resource_rate"))
         self.input_resource_rate =  AutoFixedConfigComboBox("resource_rate", None, cfg.config.shared_search, "str", resource_rate_c, domain="resource_rates")
+        self.dark_fog_button = PushButton(tr("viewer.dark_fog.button"))
+        self.dark_fog_button.clicked.connect(self._edit_dark_fog)
         # self.label_batch_size = BodyLabel("批处理大小:")
         # self.input_batch_size = LimitLineEdit("batch_size", min_value=1, max_value=4096, default_value=64, empty_invisible=False)
         # self.label_thread_num = BodyLabel("进程数:")
@@ -125,6 +126,7 @@ class SearchInterface(QFrame):
         self.topLayout.addWidget(self.input_star_num_end)
         self.topLayout.addWidget(self.label_resource_rate)
         self.topLayout.addWidget(self.input_resource_rate)
+        self.topLayout.addWidget(self.dark_fog_button)
         # self.topLayout.addWidget(self.label_batch_size)
         # self.topLayout.addWidget(self.input_batch_size)
         # self.topLayout.addWidget(self.label_thread_num)
@@ -141,6 +143,13 @@ class SearchInterface(QFrame):
         self.buttonLayout.addWidget(self.button_stop)
 
         self.__recover_condition()
+
+    def _edit_dark_fog(self):
+        search_config = cfg.config.shared_search
+        dialog = DarkFogMessageBox(search_config.dark_fog_settings, self)
+        if dialog.exec():
+            search_config.dark_fog_settings = dialog.selected_settings()
+            cfg.save()
 
     def __recover_condition(self):
         self.tree_view.setVisible(cfg.config.condition_mode == "basic")

@@ -16,7 +16,7 @@ from .Compoents import (
 from .sort_seed import SortThread
 from .seed_list import SeedList
 from .export.dialog import ExportWindow
-from .Compoents.message_box import DARK_FOG_FIELDS, DarkFogMessageBox
+from ..Compoents.dark_fog_dialog import DARK_FOG_FIELDS, DarkFogMessageBox
 
 class ViewerInterface(QFrame):
     def __init__(self, parent=None):

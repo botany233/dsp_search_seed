@@ -53,16 +53,20 @@ class SearchThread(QThread):
             max_thread = task_config.max_thread
             quick = shared_cfg.quick_check
             resource_index = resource_rate_c.index(shared_cfg.resource_rate)
+            dark_fog_settings = shared_cfg.dark_fog_settings
 
             if shared_cfg.search_mode == 0:
                 seeds = (shared_cfg.start_seed, shared_cfg.end_seed)
                 star_nums = (shared_cfg.start_star_num, shared_cfg.end_star_num)
 
                 if not self.end_flag:
-                    self.range_search(galaxy_condition, seeds, star_nums, resource_index, max_thread, save_name, quick)
+                    seed = SeedStruct(seeds[0], star_nums[0], resource_index, *dark_fog_settings)
+                    self.range_search(galaxy_condition, seeds, star_nums, seed, max_thread, save_name, quick)
             else:
                 if not self.end_flag:
-                    self.precise_search(galaxy_condition, resource_index, max_thread, save_name, quick)
+                    # 种子 ID 和恒星数量由导入列表提供。
+                    seed = SeedStruct(0, 0, resource_index, *dark_fog_settings)
+                    self.precise_search(galaxy_condition, seed, max_thread, save_name, quick)
         except Exception as e:
             log.error(f"Search failed: {e}")
         finally:
@@ -71,7 +75,7 @@ class SearchThread(QThread):
 
     def precise_search(self,
                 galaxy_condition: dict,
-                resource_index: int,
+                seed: SeedStruct,
                 max_thread: int,
                 save_name: str,
                 quick: bool) -> None:
@@ -82,8 +86,6 @@ class SearchThread(QThread):
         SearchMessages.new_find_seed.emit(0, -1, -1)
         SearchMessages.search_progress_info.emit(0, task_num, time_record.get_time())
 
-        # 种子 ID 和恒星数量由导入列表提供。
-        seed = SeedStruct(0, 0, resource_index)
         check_precise_manager = CheckPreciseManager(
             self.seed_manager, seed, galaxy_condition, quick, min(max_thread, cpu_count())
         )
@@ -130,7 +132,7 @@ class SearchThread(QThread):
                galaxy_condition: dict,
                seeds: tuple[int, int],
                star_nums: tuple[int, int],
-               resource_index: int,
+               seed: SeedStruct,
                max_thread: int,
                save_name: str,
                quick: bool) -> None:
@@ -141,7 +143,6 @@ class SearchThread(QThread):
         SearchMessages.new_find_seed.emit(0, -1, -1)
         SearchMessages.search_progress_info.emit(0, task_num, time_record.get_time())
 
-        seed = SeedStruct(seeds[0], star_nums[0], resource_index)
         check_batch_manager = CheckBatchManager(
             seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, seed,
             galaxy_condition, quick, min(max_thread, cpu_count())

@@ -23,7 +23,7 @@ from language import tr
 from logger import log
 
 from ..Compoents.combox import ResourceRateComboBox
-from ..Compoents.message_box import DarkFogMessageBox
+from ...Compoents.dark_fog_dialog import DarkFogMessageBox
 from .formatter import save_seed_info
 
 
