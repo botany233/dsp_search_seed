@@ -139,6 +139,7 @@
             "standard_mode": "标准模式",
             "quick_mode": "快速模式",
             "output_file_name": "输出文件名称 ",
+            "invalid_file_name": "非法的文件名！",
             "open_results_folder": "打开结果文件夹",
             "seed_count": "种子数：{count}",
             "found_summary": "累计找到种子数: {total_seed_num}  上次命中的种子: {last_seed_id}, {last_star_num}",

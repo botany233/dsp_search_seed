@@ -139,6 +139,7 @@
             "standard_mode": "Standard Mode",
             "quick_mode": "Quick Mode",
             "output_file_name": "Output File Name ",
+            "invalid_file_name": "Invalid file name!",
             "open_results_folder": "Open Results Folder",
             "seed_count": "Seeds: {count}",
             "found_summary": "Seeds found: {total_seed_num}  Last hit: {last_seed_id}, {last_star_num}",

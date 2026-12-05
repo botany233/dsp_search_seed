@@ -1,4 +1,6 @@
 from collections import deque
+import ntpath
+import os
 
 from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QFileDialog
 from PySide6.QtGui import QDesktopServices
@@ -37,7 +39,7 @@ class UserLayout(QVBoxLayout):
         self.outputFileLine = LineEdit()
         self.outputFileLine.setFixedWidth(round(self.outputFileLine.sizeHint().width() * 1.5))
         self.outputFileLine.setText(cfg.config.shared_search.save_name)
-        self.outputFileLine.textEdited.connect(self._update_output_filename)
+        self.outputFileLine.editingFinished.connect(self._update_output_filename)
         self.userButtonsLayout.addWidget(self.outputFileLine)
 
         self.barVLayout = QVBoxLayout()
@@ -69,8 +71,21 @@ class UserLayout(QVBoxLayout):
         cfg.config.shared_search.quick_check = quick
         cfg.save()
 
-    def _update_output_filename(self, filename: str):
-        cfg.config.shared_search.save_name = "seed" if filename == "" else filename
+    def _update_output_filename(self):
+        filename = self.outputFileLine.text() or "seed"
+        output_name = filename + ".csv"
+        # Windows 的单个文件名最多包含 255 个 UTF-16 码元，含扩展名。
+        if (any(char in filename for char in "/\\:") or ntpath.isreserved(filename)
+                or len(output_name.encode("utf-16-le", errors="surrogatepass")) > 255 * 2
+                or os.path.isdir(filename) or os.path.isdir(output_name)):
+            message = tr("search.status.invalid_file_name")
+            self.outputFileLine.setText("")
+            self.outputFileLine.setPlaceholderText(message)
+            self.outputFileLine.setToolTip(message)
+            return
+        self.outputFileLine.setPlaceholderText("")
+        self.outputFileLine.setToolTip("")
+        cfg.config.shared_search.save_name = filename
         cfg.save()
 
     def _update_last_seed(self, total_seed_num: int, last_seed_id: int, last_star_num: int):
