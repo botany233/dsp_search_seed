@@ -117,6 +117,10 @@ In Standard Mode, the calculated vein counts and amounts are kept as consistent 
 
 Use Standard Mode / Quick Mode at the bottom to switch search accuracy. Both Basic Mode and Advanced Mode support these accuracy settings.
 
+#### Filter by Initial Dark Fog Counts (Planned)
+
+This search condition is pending implementation. The proposal counts initial space hives per star system and initial ground bases per planet or moon, with exact, minimum, and maximum comparisons. Each ground base corresponds to a relay assigned to that body at the start. Nesting a planet or moon condition under a star condition would let you constrain the hive count and the body's ground base count within the same system.
+
 ## Seed Viewer Tutorial
 ### UI
 Click the eye icon on the left to enter the seed viewer page. This page is mainly divided into five sections: resource rate selection, seed list, celestial information display, celestial information details, and seed sorting.

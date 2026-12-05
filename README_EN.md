@@ -39,6 +39,8 @@ Advanced Mode:
 
 For detailed instructions and examples, see the in-app tutorial or the [English tutorial](/assets/language/en_US/tutorial.md).
 
+**Planned feature.** Seed filtering by initial Dark Fog hive and ground base counts is pending implementation. Thanks to @TTenYX for proposing it in [#12](https://github.com/botany233/dsp_search_seed/pull/12).
+
 ### Viewer
 - Seed List: Maximum import limit is `100,000` seeds, with deduplication.
 - Refresh Delay: Completely acquiring info for one seed takes about `1~3` seconds in CPU mode, and usually `<1` second with GPU acceleration enabled. The program caches info for the last `100` clicked seeds. You can quickly click multiple seeds to utilize multi-threading for accelerated generation.

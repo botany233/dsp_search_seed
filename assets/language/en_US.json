@@ -73,6 +73,19 @@
         }
     },
     "search": {
+        "fog": {
+            "column": "Initial Dark Fog",
+            "hive_short": "Hives",
+            "base_short": "Bases",
+            "hives": "Initial space hives",
+            "bases": "Initial bases / relays",
+            "any": "Any",
+            "eq": "Exactly",
+            "ge": "At least",
+            "le": "At most",
+            "base_tip": "Counts initial relays assigned to this planet, one per ground base. Gas giants have none.",
+            "hive_tip": "Counts space hives present in this system at the start."
+        },
         "advanced": {
             "logic": "Logic group",
             "star": "Star condition",
