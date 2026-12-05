@@ -73,7 +73,7 @@ static bool check_planet_level(PlanetClassSimple& planet,const PlanetCondition& 
 	}
 	if(condition.need_base) {
 		planet.star->ensure_bases();
-		if(planet.base_num < condition.min_base_num || condition.max_base_num > planet.base_num)
+		if(planet.base_num < condition.min_base_num || planet.base_num > condition.max_base_num)
 			return false;
 	}
 	// 先检查卫星，避免为已经不满足结构条件的母星生成地形。

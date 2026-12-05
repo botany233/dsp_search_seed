@@ -155,18 +155,10 @@ def check_seed_py(seed: SeedStruct, galaxy_condition: dict, quick: bool) -> bool
     return check_galaxy_py(galaxy_data, galaxy_condition)
 
 
-def check_batch_py(seed_sample: SeedStruct, tasks: list[tuple[int, int]], galaxy_condition: dict, quick: bool) -> list[tuple[int, int]]:
+def check_batch_py(seed_settings: tuple[int, bool, int, int, int, int], tasks: list[tuple[int, int]], galaxy_condition: dict, quick: bool) -> list[tuple[int, int]]:
     result = []
     for seed_id, star_num in tasks:
-        seed = SeedStruct(seed_id,
-                          star_num,
-                          seed_sample.resource_index,
-                          seed_sample.is_combat_mode,
-                          seed_sample.initial_colonize_index,
-                          seed_sample.max_density_index,
-                          seed_sample.initial_growth_index,
-                          seed_sample.growth_speed_factor_index
-                          )
+        seed = SeedStruct(seed_id, star_num, *seed_settings)
         if check_seed_py(seed, galaxy_condition, quick):
             result.append((seed_id, star_num))
     return result
@@ -195,11 +187,15 @@ def check_seeds_py(seed_sample: SeedStruct,
     max_thread = min(max_thread, cpu_count())
     task_num = (seeds[1] - seeds[0] + 1) * (star_nums[1] - star_nums[0] + 1)
     batch_size = max(1, min(task_num // (max_thread * 20), 1024))
+    # 原生 SeedStruct 无法 pickle，只把构造参数传给子进程。
+    seed_settings = (seed_sample.resource_index, seed_sample.is_combat_mode,
+                     seed_sample.initial_colonize_index, seed_sample.max_density_index,
+                     seed_sample.initial_growth_index, seed_sample.growth_speed_factor_index)
     with ProcessPoolExecutor(max_workers = max_thread, initializer=init_process) as executor:
         futures = []
         for task_id in range(0, task_num, batch_size):
             tasks = [get_task_seed(i) for i in range(task_id, min(task_id + batch_size, task_num))]
-            futures.append(executor.submit(check_batch_py, seed_sample, tasks, galaxy_condition, quick))
+            futures.append(executor.submit(check_batch_py, seed_settings, tasks, galaxy_condition, quick))
 
         results = []
         for future in futures:

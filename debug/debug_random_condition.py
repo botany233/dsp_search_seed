@@ -107,6 +107,26 @@ veins_amount_limits = {
         }
     }
 
+def get_dark_fog_condition():
+    # 前几个非出生星系的黑雾数量通常较少，按单个星系取样，避免在 64 星中几乎总能找到匹配。
+    star_index = random.randint(1, 3)
+    value = {"start_index": star_index, "end_index": star_index + 1}
+    target = random.choice(["star_base", "star_nest", "planet_base"])
+    if target == "planet_base":
+        planet_index = random.randint(0, 1)
+        limits = {"start_index": planet_index, "end_index": planet_index + 1}
+        value["planets"] = [limits]
+    else:
+        limits = value
+
+    count = "nest_num" if target == "star_nest" else "base_num"
+    upper = 1 if count == "nest_num" else random.randint(2, 5)
+    minimum, maximum = random.choice([(0, 0), (1, 255), (1, upper)])
+    limits[f"min_{count}"] = minimum
+    limits[f"max_{count}"] = maximum
+    return {"type": "恒星", "value": value}
+
+
 def get_planet_condition(resource_index: int, need_veins: bool, quick: bool):
     planet_condition = {}
     planet_condition["satisfy_num"] = random.randint(1, 3)
@@ -180,7 +200,7 @@ def get_galaxy_condition(resource_index: int, need_veins: bool, quick: bool, dep
     # 根节点必为逻辑节点；最多三层逻辑，限制矿物生成和绑定匹配的测试规模。
     if depth == 0 and random.random() < 0.8:
         # 多数原始叶子在 64 星下几乎恒真。与附近稀有恒星条件组合，
-        # 增加命中率落入预筛 2%~20% 区间的机会；保留 20% 的任意根逻辑。
+        # 增加命中率落入预筛 1%~20% 区间的机会；保留 20% 的任意根逻辑。
         star_types, min_distance, max_distance = random.choice([
             (["O型恒星"], 7, 11),
             (["B型蓝巨星", "O型蓝巨星"], 7, 11),
@@ -194,7 +214,8 @@ def get_galaxy_condition(resource_index: int, need_veins: bool, quick: bool, dep
         children = [nearby_star, get_galaxy_condition(resource_index, need_veins, quick, depth + 1)]
         random.shuffle(children)
         return {"type": "逻辑", "value": {"satisfy_num": 2, "children": children}}
-    operation = random.choices(["all", "any", "at_least", "not", "empty"], weights=[3, 3, 2, 2, 0.5], k=1)[0]
+    # 空逻辑仍可用作子条件，单独作为根时会命中全部样本。
+    operation = random.choices(["all", "any", "at_least", "not", "empty"], weights=[3, 3, 2, 2, 0.5 if depth else 0], k=1)[0]
     child_num = 0 if operation == "empty" else 1 if operation == "not" else random.randint(2, 3)
     if operation == "at_least":
         child_num = 3  # 至少满足两项，区别于 AND 和 OR。
@@ -224,7 +245,7 @@ def get_veins_condition(satro_type: Literal["galaxy", "star", "planet"], resourc
     veins_amount_condition = {vein: int(limit*amount_rate*resource_rate) for vein, limit in veins_amount_limit.items()}
     return veins_point_condition, veins_amount_condition
 
-def get_random_debug_condition(need_veins: bool | None = None, quick: bool | None = None):
+def get_random_debug_condition(need_veins: bool | None = None, quick: bool | None = None, dark_fog: bool = False):
     if need_veins is None:
         need_veins = random.random() < 0.3
     if quick is None:
@@ -233,7 +254,7 @@ def get_random_debug_condition(need_veins: bool | None = None, quick: bool | Non
     # 两端均包含；正式搜索按实测耗时扩展，预留连续种子空间。
     start_seed = random.randint(0, 99999999 - 1999999)
     seeds = (start_seed, start_seed + 99)
-    galaxy_condition = get_galaxy_condition(resource_index, need_veins, quick)
+    galaxy_condition = get_dark_fog_condition() if dark_fog else get_galaxy_condition(resource_index, need_veins, quick)
     return galaxy_condition, seeds, (64, 64), resource_index, quick
 
 __all__ = ["get_random_debug_condition"]
