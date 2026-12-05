@@ -55,6 +55,14 @@ class NormalSettingFrame(BaseSettingFrame):
             cfg_key="ui_scale_factor",
             type_input="float",
         )
+        self.resultWriteModeSetting = ComboBoxSettingItemFrame(
+            ["append", "overwrite"],
+            tr("settings.basic.result_write_mode"),
+            cfg_obj=cfg.config.shared_search,
+            cfg_key="result_write_mode",
+            type_input="str",
+            domain="result_write_modes",
+        )
         self.useGpuSetting = SwitchButtonSettingItemFrame(
             tr("settings.basic.use_gpu"),
             None,
@@ -73,6 +81,7 @@ class NormalSettingFrame(BaseSettingFrame):
         self.mainLayout.addWidget(self.nameLanguageSetting)
         self.mainLayout.addWidget(self.themeSetting)
         self.mainLayout.addWidget(self.uiScaleFSetting)
+        self.mainLayout.addWidget(self.resultWriteModeSetting)
         self.mainLayout.addWidget(self.useGpuSetting)
 
         self.threadNumSetting.line.editingFinished.connect(self._warning_thread_count)

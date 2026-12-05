@@ -36,6 +36,7 @@
             "language": "Language",
             "name_language": "Name Language",
             "theme": "Theme",
+            "result_write_mode": "Search result write mode",
             "dpi": "Interface Scale",
             "restart_title": "Restart Required",
             "restart_content": "Your settings have been saved. Restart the app to apply them.",
@@ -130,6 +131,8 @@
             "stop": "Stop Search",
             "to": "to",
             "select_csv": "Select CSV File",
+            "overwrite_title": "Overwrite search results?",
+            "overwrite_message": "This file already exists:\n{path}\n\nThe search will overwrite it when it finishes. Start the search?",
             "running_task_title": "A task is still running. Force exit?",
             "running_task_content": "Forcing exit may leave some results unsaved. It is recommended to stop the task first."
         },
@@ -381,6 +384,10 @@
         }
     },
     "domain": {
+        "result_write_modes": {
+            "append": "Append",
+            "overwrite": "Overwrite"
+        },
         "sort_types": {
             "矿脉数量": "Vein Count",
             "矿脉储量": "Vein Amount",

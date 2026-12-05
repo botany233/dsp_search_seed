@@ -36,6 +36,7 @@
             "language": "语言",
             "name_language": "名称语言",
             "theme": "主题",
+            "result_write_mode": "搜索结果写入方式",
             "dpi": "界面缩放",
             "restart_title": "需要重启",
             "restart_content": "设置已保存，重启应用后生效。",
@@ -130,6 +131,8 @@
             "stop": "停止搜索",
             "to": "至",
             "select_csv": "选择CSV文件",
+            "overwrite_title": "覆盖搜索结果？",
+            "overwrite_message": "文件已存在：\n{path}\n\n本次搜索结束时将覆盖此文件。是否开始搜索？",
             "running_task_title": "有任务正在进行中，是否强制退出？",
             "running_task_content": "强制退出可能会导致部分结果未保存，建议先停止任务。"
         },
@@ -381,6 +384,10 @@
         }
     },
     "domain": {
+        "result_write_modes": {
+            "append": "追加写入",
+            "overwrite": "覆盖写入"
+        },
         "sort_types": {
             "矿脉数量": "矿脉数量",
             "矿脉储量": "矿脉储量",

@@ -5,7 +5,7 @@ from multiprocessing import cpu_count
 from time import perf_counter, sleep
 from datetime import datetime
 
-from config.cfg_dict_tying import GUIConfig
+from config.cfg_dict_tying import GUIConfig, SharedSearchConfig
 from logger import log
 
 from .config_to_condition import config_to_galaxy_condition, config_to_advanced_condition
@@ -49,7 +49,6 @@ class SearchThread(QThread):
             else:
                 galaxy_condition = config_to_advanced_condition(gui_cfg.condition)
             galaxy_condition = change_condition_legal(galaxy_condition)
-            save_name = shared_cfg.save_name + ".csv"
             max_thread = task_config.max_thread
             quick = shared_cfg.quick_check
             resource_index = resource_rate_c.index(shared_cfg.resource_rate)
@@ -61,12 +60,12 @@ class SearchThread(QThread):
 
                 if not self.end_flag:
                     seed = SeedStruct(seeds[0], star_nums[0], resource_index, *dark_fog_settings)
-                    self.range_search(galaxy_condition, seeds, star_nums, seed, max_thread, save_name, quick)
+                    self.range_search(galaxy_condition, seeds, star_nums, seed, max_thread, shared_cfg, quick)
             else:
                 if not self.end_flag:
                     # 种子 ID 和恒星数量由导入列表提供。
                     seed = SeedStruct(0, 0, resource_index, *dark_fog_settings)
-                    self.precise_search(galaxy_condition, seed, max_thread, save_name, quick)
+                    self.precise_search(galaxy_condition, seed, max_thread, shared_cfg, quick)
         except Exception as e:
             log.error(f"Search failed: {e}")
         finally:
@@ -77,7 +76,7 @@ class SearchThread(QThread):
                 galaxy_condition: dict,
                 seed: SeedStruct,
                 max_thread: int,
-                save_name: str,
+                shared_cfg: SharedSearchConfig,
                 quick: bool) -> None:
         time_record = TimeRecord()
         start_date_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -124,9 +123,7 @@ class SearchThread(QThread):
             last_result = results[-1]
             SearchMessages.new_find_seed.emit(len(results), last_result.seed_id, last_result.star_num)
 
-        with open(save_name, "a", encoding="utf-8") as f:
-            f.write(f"#search seed time {start_date_time}\n")
-            f.writelines(map(lambda x: f"{x.seed_id}, {x.star_num}\n", results))
+        self._write_results(shared_cfg, start_date_time, results)
 
     def range_search(self,
                galaxy_condition: dict,
@@ -134,7 +131,7 @@ class SearchThread(QThread):
                star_nums: tuple[int, int],
                seed: SeedStruct,
                max_thread: int,
-               save_name: str,
+               shared_cfg: SharedSearchConfig,
                quick: bool) -> None:
         time_record = TimeRecord()
         start_date_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -182,6 +179,11 @@ class SearchThread(QThread):
             last_result = results[-1]
             SearchMessages.new_find_seed.emit(len(results), last_result.seed_id, last_result.star_num)
 
-        with open(save_name, "a", encoding="utf-8") as f:
+        self._write_results(shared_cfg, start_date_time, results)
+
+    @staticmethod
+    def _write_results(shared_cfg: SharedSearchConfig, start_date_time: str, results):
+        mode = "w" if shared_cfg.result_write_mode == "overwrite" else "a"
+        with open(shared_cfg.result_filename, mode, encoding="utf-8") as f:
             f.write(f"#search seed time {start_date_time}\n")
             f.writelines(map(lambda x: f"{x.seed_id}, {x.star_num}\n", results))

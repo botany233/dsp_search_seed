@@ -97,10 +97,11 @@ class ComboBoxSettingItemFrame(BaseSettingItemFrame):
         cfg_obj=None,
         cfg_key: str = "",
         type_input: Literal["int", "float", "str"] = "int",
+        domain: str | None = None,
     ):
         super().__init__(title, parent, cfg_obj, cfg_key)
 
-        self.comboBox = AutoFixedConfigComboBox(config_key=cfg_key, type_input=type_input, config_obj=cfg_obj, items=items)
+        self.comboBox = AutoFixedConfigComboBox(config_key=cfg_key, type_input=type_input, config_obj=cfg_obj, items=items, domain=domain)
         self.mainLayout.addWidget(self.comboBox)
         self.mainLayout.setAlignment(self.comboBox, Qt.AlignmentFlag.AlignRight)
 

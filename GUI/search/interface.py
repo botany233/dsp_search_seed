@@ -1,8 +1,9 @@
 from csv import reader
+from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QBoxLayout, QFileDialog
-from qfluentwidgets import CaptionLabel, PushButton, VBoxLayout, SegmentedWidget
+from qfluentwidgets import CaptionLabel, MessageBox, PushButton, VBoxLayout, SegmentedWidget
 
 from CApi import SeedManager
 from config import cfg
@@ -243,6 +244,19 @@ class SearchInterface(QFrame):
         if search_config.search_mode == 1 and self.seed_manager.get_seeds_count() == 0:
             log.info("当前无可搜索种子，请先导入种子文件或修改搜索范围")
             return
+
+        if search_config.result_write_mode == "overwrite":
+            output_path = Path(search_config.result_filename).absolute()
+            if output_path.is_file():
+                dialog = MessageBox(
+                    tr("search.main.overwrite_title"),
+                    tr("search.main.overwrite_message").format(path=output_path),
+                    self.window(),
+                )
+                dialog.yesButton.setText(tr("search.main.start"))
+                dialog.cancelButton.setText(tr("common.cancel"))
+                if not dialog.exec():
+                    return
 
         seeds = (search_config.start_seed, search_config.end_seed)
         star_nums = (search_config.start_star_num, search_config.end_star_num)

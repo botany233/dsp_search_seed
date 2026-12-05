@@ -164,10 +164,15 @@ class SharedSearchConfig(BaseModel):
     start_star_num: int = 32
     end_star_num: int = 64
     save_name: str = "seed"
+    result_write_mode: Literal["append", "overwrite"] = "append"
     resource_rate: str = "无限"
     dark_fog_settings: tuple[bool, int, int, int, int] = (False, 4, 0, 4, 2)
     search_mode: Literal[0, 1] = 0  # 0: 范围搜索, 1: 二次搜索
     quick_check: bool = False
+
+    @property
+    def result_filename(self) -> str:
+        return self.save_name + ".csv"
 
 
 class BasicSearchConfig(BaseModel):
