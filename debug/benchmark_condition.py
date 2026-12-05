@@ -1,8 +1,8 @@
 def benchmark_condition_level_1():
     star_1 = {"type": "恒星", "value": {"type": ["B型蓝巨星", "O型蓝巨星"], "satisfy_num": 3}}
-    star_2 = {"type": "恒星", "value": {"type": ["B型蓝巨星"], "satisfy_num": 2}}
-    star_2_not = {"type": "逻辑", "value": {"children": [star_2], "satisfy_num": 0}}
-    condition = {"type": "逻辑", "value": {"children": [star_1, star_2_not], "satisfy_num": 2}}
+    star_2 = {"type": "恒星", "value": {"type": ["O型蓝巨星"], "satisfy_num": 2}}
+    star_3 = {"type": "恒星", "value": {"max_nest_num": 0, "satisfy_num": 32}}
+    condition = {"type": "逻辑", "value": {"children": [star_1, star_2, star_3], "satisfy_num": 3}}
     return condition, (0, 9999999), (64, 64), True
 
 

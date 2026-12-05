@@ -27,7 +27,7 @@ def check_count_py(candidates, condition: dict, check: callable) -> bool:
 
 
 def check_planet_py(planet_data: PlanetData, planet_condition: dict) -> bool:
-    if planet_data.base_num < planet_condition["base_num"]:
+    if not planet_condition["min_base_num"] <= planet_data.base_num <= planet_condition["max_base_num"]:
         return False
     if planet_condition["dsp_level"] > planet_data.dsp_level:
         return False
@@ -47,7 +47,9 @@ def check_planet_py(planet_data: PlanetData, planet_condition: dict) -> bool:
 def check_star_py(star_data: StarData, star_condition: dict) -> bool:
     if ((1 << star_data.type_id) & star_condition["type"]) == 0:
         return False
-    if star_data.base_num < star_condition["base_num"] or star_data.nest_num < star_condition["nest_num"]:
+    if not star_condition["min_base_num"] <= star_data.base_num <= star_condition["max_base_num"]:
+        return False
+    if not star_condition["min_nest_num"] <= star_data.nest_num <= star_condition["max_nest_num"]:
         return False
     # 与 C++ 条件转换一致，先将距离和光度阈值舍入到 float32。
     if c_float(star_condition["distance"]).value < star_data.distance:
@@ -162,7 +164,7 @@ def check_batch_py(seed_sample: SeedStruct, tasks: list[tuple[int, int]], galaxy
                           seed_sample.is_combat_mode,
                           seed_sample.initial_colonize_index,
                           seed_sample.max_density_index,
-                          seed_sample.initial_colonize_index,
+                          seed_sample.initial_growth_index,
                           seed_sample.growth_speed_factor_index
                           )
         if check_seed_py(seed, galaxy_condition, quick):

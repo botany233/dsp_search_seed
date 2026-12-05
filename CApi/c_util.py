@@ -58,8 +58,10 @@ def change_star_condition_legal(condition: dict) -> dict:
     condition["satisfy_num"] = condition.get("satisfy_num", 1)
     condition["distance"] = condition.get("distance", 1000)
     condition["dyson_lumino"] = condition.get("dyson_lumino", 0)
-    condition["base_num"] = condition.get("base_num", 0)
-    condition["nest_num"] = condition.get("nest_num", 0)
+    condition["min_base_num"] = condition.get("min_base_num", 0)
+    condition["max_base_num"] = condition.get("max_base_num", 255)
+    condition["min_nest_num"] = condition.get("min_nest_num", 0)
+    condition["max_nest_num"] = condition.get("max_nest_num", 255)
     condition["start_index"] = condition.get("start_index", 0)
     condition["end_index"] = condition.get("end_index", 255)
     condition["type"] = get_star_type_mask(condition["type"]) if "type" in condition else 0xFFFFFFFF
@@ -70,7 +72,8 @@ def change_star_condition_legal(condition: dict) -> dict:
 def change_planet_condition_legal(condition: dict) -> dict:
     change_mineral_condition_legal(condition)
     condition["satisfy_num"] = condition.get("satisfy_num", 1)
-    condition["base_num"] = condition.get("base_num", 0)
+    condition["min_base_num"] = condition.get("min_base_num", 0)
+    condition["max_base_num"] = condition.get("max_base_num", 255)
     condition["start_index"] = condition.get("start_index", 0)
     condition["end_index"] = condition.get("end_index", 255)
     condition["type"] = get_planet_type_mask(condition["type"]) if "type" in condition else 0xFFFFFFFF
