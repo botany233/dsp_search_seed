@@ -1,6 +1,7 @@
 #pragma once
 #include <tuple>
 #include <atomic>
+#include <array>
 #include <vector>
 #include <memory>
 #include <string>
@@ -209,6 +210,18 @@ static PlanetClassSimple planet_to_simple(const PlanetClass& planet) {
 class PlanetAlgorithm
 {
 protected:
+	static constexpr int vein_group_capacity = 512;
+	// 内置主题的矿点系数最大为 5，随机点数系数最大为 24。
+	static constexpr int vein_point_capacity = 5 * 24;
+
+	static bool vein_group_too_close(const std::array<Vector3,vein_group_capacity>& centers,int count,const Vector3& candidate,float min_distance_squared) {
+		for(int i = 0;i < count;++i) {
+			if((centers[i] - candidate).sqrMagnitude() < min_distance_squared)
+				return true;
+		}
+		return false;
+	}
+
 	// PlanetAuxData.RawSnap uses the default latitude/longitude grid during generation.
 	static Vector3 SnapOilPosition(Vector3 position) {
 		position.Normalize();
@@ -616,52 +629,54 @@ public:
 
 	float QueryHeight(Vector3 vpos) {
 		vpos.Normalize();
-		int num = PositionHash(vpos);
-		int num2 = indexMap[num];
-		// Unity Mono without float32 keeps expression intermediates in double,
-		// then rounds at float local assignments. Keep those rounding boundaries.
-		float num3 = static_cast<float>(static_cast<double>(Mathf.PI) / (PRECISION * 2) * 1.2f);
-		float num4 = num3 * num3;
-		float num5 = 0.0f;
-		float num6 = 0.0f;
-		int num8_cache[25] = {0};
-		float num9_cache[25] = {0};
+		const int num2 = indexMap[PositionHash(vpos)];
+		// 保留游戏的 float 局部变量舍入与加权顺序。
+		constexpr float num3 = static_cast<float>(static_cast<double>(MATHF_PI) / (PRECISION * 2) * 1.2f);
+		constexpr float num4 = num3 * num3;
+		int num8_cache[25];
+		float num9_cache[25];
+		int index_cache[25];
 		int count = 0;
-		for(int i = -1; i <= 3; i++) {
-			for(int j = -1; j <= 3; j++) {
-				int num8 = num2 + i + j * STRIDE;
-				if((unsigned int)num8 < VERTICES_DATALENGTH) {
+		int cur_num = 0;
+		const auto collect_samples = [&]<bool check_bounds>() {
+			for(int i = -1;i <= 3;i++) {
+				int num8 = num2 + i - STRIDE;
+				for(int j = -1;j <= 3;j++,num8 += STRIDE) {
+					if constexpr(check_bounds) {
+						if(static_cast<unsigned int>(num8) >= VERTICES_DATALENGTH)
+							continue;
+					}
 					const Vector3 delta = vertices[num8] - vpos;
-					float sqrMagnitude = static_cast<float>(
-						(static_cast<double>(delta.x) * delta.x + static_cast<double>(delta.y) * delta.y)
-						+ static_cast<double>(delta.z) * delta.z);
+					const float sqrMagnitude = static_cast<float>(
+						(static_cast<double>(delta.x) * delta.x + static_cast<double>(delta.y) * delta.y) + static_cast<double>(delta.z) * delta.z
+					);
 					if(sqrMagnitude <= num4) {
-						float num9 = static_cast<float>(1.0 - static_cast<double>(Mathf.Sqrt(sqrMagnitude)) / num3);
+						const float num9 = static_cast<float>(1.0 - static_cast<double>(Mathf.Sqrt(sqrMagnitude)) / num3);
 						num8_cache[count] = num8;
 						num9_cache[count] = num9;
 						count++;
+						if(heightData[num8] == 0)
+							index_cache[cur_num++] = num8;
 					}
 				}
 			}
-		}
-		int index_cache[25] = {0};
-		int cur_num = 0;
-		for(int i=0;i<count;i++) {
-			if(heightData[num8_cache[i]] != 0)
-				continue;
-			index_cache[cur_num++] = num8_cache[i];
-		}
+		};
+		if(num2 >= 1 + STRIDE && num2 + 3 + 3 * STRIDE < VERTICES_DATALENGTH)
+			collect_samples.operator()<false>();
+		else
+			collect_samples.operator()<true>();
 		GenerateHeights(index_cache,cur_num);
 
-		for(int i=0;i<count;i++) {
+		float num5 = 0.0f;
+		float num6 = 0.0f;
+		for(int i = 0;i < count;++i) {
 			num5 += num9_cache[i];
-			num6 = static_cast<float>(static_cast<double>(num6)
-				+ static_cast<double>(heightData[num8_cache[i]]) * num9_cache[i]);
+			num6 = static_cast<float>(static_cast<double>(num6) + static_cast<double>(heightData[num8_cache[i]]) * num9_cache[i]);
 		}
 		if(num5 == 0.0f) {
-			if(heightData[0]==0)
+			if(heightData[0] == 0)
 				GenerateHeight1(0);
-			return (float)(int)heightData[0] * 0.01f;
+			return static_cast<float>(heightData[0]) * 0.01f;
 		}
 		return static_cast<float>(static_cast<double>(num6) / num5 * 0.01f);
 	};
@@ -858,9 +873,9 @@ public:
 			if(num8>1.0f) num8=Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::vector<Vector3> veinVectors(512);
-		std::vector<EVeinType> veinVectorTypes(512,EVeinType::None_vein);
-		std::vector<Vector2> tmp_vecs;
+		std::array<Vector3,vein_group_capacity> veinVectors;
+		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
+		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount=0;
 		Vector3 birthPoint;
 		if(flag) {
@@ -905,6 +920,9 @@ public:
 					target_pos.z=(float)rz*2.0f-1.0f;
 					if(eVeinType!=EVeinType::Oil) target_pos += birthPoint;
 					target_pos.Normalize();
+					const float min_distance_squared = num * num * (eVeinType == EVeinType::Oil ? 100.0f : 196.0f);
+					if(vein_group_too_close(veinVectors,veinVectorCount,target_pos,min_distance_squared))
+						continue;
 					float target_height=QueryHeight(target_pos);
 					bool heightOK = !((target_height<NORMAL_PLANET_RADIUS && eVeinType!=EVeinType::Oil)
 						|| (eVeinType==EVeinType::Oil && target_height<NORMAL_PLANET_RADIUS+0.5f
@@ -912,19 +930,12 @@ public:
 					if(!heightOK) {
 						continue;
 					}
-					bool flag3=false;
-					float num15=((eVeinType==EVeinType::Oil)?100.0f:196.0f);
-					for(int num16=0;num16<veinVectorCount;num16++) {
-						if((veinVectors[num16]-target_pos).sqrMagnitude()<num*num*num15) {
-							flag3=true;break;
-						}
+					if(eVeinType == EVeinType::Oil && target_height <= NORMAL_PLANET_RADIUS - 1.0f) {
+						min_oil_num--;
+						vein_group_num++;
 					}
-					if(!flag3) {
-						if(eVeinType==EVeinType::Oil && target_height<=NORMAL_PLANET_RADIUS-1.0f) {
-							min_oil_num--;vein_group_num++;
-						}
-						flag2=true;break;
-					}
+					flag2 = true;
+					break;
 				}
 				if(flag2) {
 					veinVectors[veinVectorCount]=target_pos;
@@ -934,27 +945,27 @@ public:
 				}
 			}
 		}
+		const float oil_resource_scale = Mathf.Pow(num8,0.5f);
 		for(int vein_group_index=0;vein_group_index<veinVectorCount;vein_group_index++) {
-			tmp_vecs.clear();
-			Vector3 normalized=Vector3::Normalize(veinVectors[vein_group_index]);
+			int point_count = 1;
 			EVeinType eVeinType2=veinVectorTypes[vein_group_index];
 			int vein_point_type=(int)eVeinType2;
-			const Quaternion quaternion = Quaternion::FromUpRotation(normalized);
-			Vector3 vector = quaternion * Vector3::right();
-			Vector3 vector2 = quaternion * Vector3::forward();
-			tmp_vecs.push_back(Vector2::zero());
+			const bool needs_height = planet.waterItemId != 0 && eVeinType2 != EVeinType::Oil;
+			tmp_vecs[0] = Vector2::zero();
 			int pointRoll=dotNet35Random2.Next(20,25);
 			int vein_point_num=Mathf.RoundToInt(array2[vein_point_type]*(float)pointRoll);
-			if(eVeinType2==EVeinType::Oil) vein_point_num=1;
+			if(eVeinType2==EVeinType::Oil)
+				vein_point_num=1;
 			float num20=array3[vein_point_type];
 			if(flag && vein_group_index<2) {
-				vein_point_num=6;num20=0.2f;
+				vein_point_num=6;
+				num20=0.2f;
 			}
 			int try_num_2=0;
 			while(try_num_2++<20) {
-				int count=tmp_vecs.size();
+				int count=point_count;
 				for(int vein_point_index=0;vein_point_index<count;vein_point_index++) {
-					if(tmp_vecs.size()>=vein_point_num) break;
+					if(point_count>=vein_point_num) break;
 					if(tmp_vecs[vein_point_index].sqrMagnitude()>36.0f) continue;
 					double angleRoll=dotNet35Random2.NextDouble();
 					double num23=angleRoll*Math.PI*2.0;
@@ -963,25 +974,31 @@ public:
 					vector3.Normalize();
 					Vector2 new_vein_point_pos=tmp_vecs[vein_point_index]+vector3;
 					bool flag4=false;
-					for(int num24=0;num24<tmp_vecs.size();num24++) {
+					for(int num24=0;num24<point_count;num24++) {
 						if((tmp_vecs[num24]-new_vein_point_pos).sqrMagnitude()<0.85f) {
 							flag4=true;break;
 						}
 					}
-					if(!flag4) tmp_vecs.push_back(new_vein_point_pos);
+					if(!flag4) tmp_vecs[point_count++] = new_vein_point_pos;
 				}
-				if(tmp_vecs.size()>=vein_point_num) break;
+				if(point_count>=vein_point_num) break;
 			}
-			float num25=num8;
-			if(eVeinType2==EVeinType::Oil) num25=Mathf.Pow(num8,0.5f);
 			// Mono keeps both products in double until the RoundToInt(float) call.
-			int num26=Mathf.RoundToInt(static_cast<float>(static_cast<double>(num20)*100000.0*static_cast<double>(num25)));
-			if(num26<20) num26=20;
-			int num27=((num26<16000)?Mathf.FloorToInt((float)num26*0.9375f):15000);
+			int num26=Mathf.RoundToInt(static_cast<float>(static_cast<double>(num20)*100000.0*static_cast<double>(eVeinType2 == EVeinType::Oil ? oil_resource_scale : num8)));
+			if(num26<20)
+				num26=20;
+			int num27=(num26<16000) ? Mathf.FloorToInt((float)num26*0.9375f) : 15000;
 			int minValue=num26-num27;
 			int maxValue=num26+num27+1;
-			for(int vein_point_index=0;vein_point_index<tmp_vecs.size();vein_point_index++) {
-				Vector3 vector5=(vector*tmp_vecs[vein_point_index].x+vector2*tmp_vecs[vein_point_index].y)*num;
+			Vector3 normalized, right, forward;
+			if(needs_height) {
+				normalized = Vector3::Normalize(veinVectors[vein_group_index]);
+				const Quaternion rotation = Quaternion::FromUpRotation(normalized);
+				right = rotation * Vector3::right();
+				forward = rotation * Vector3::forward();
+			}
+			for(int point_index = 0;point_index < point_count;++point_index) {
+				const Vector2& point = tmp_vecs[point_index];
 				int amountRoll=dotNet35Random2.Next(minValue,maxValue);
 				int vein_amount=Mathf.RoundToInt((float)amountRoll*1.1f);
 				if(eVeinType2!=EVeinType::Oil)
@@ -994,17 +1011,16 @@ public:
 				if(vein_amount<1) vein_amount=1;
 				if(star.galaxy->resource_multiplier>=100.0f && eVeinType2!=EVeinType::Oil)
 					vein_amount=1000000000;
-				Vector3 vein_pos = normalized + vector5;
-				if(eVeinType2 == EVeinType::Oil) vein_pos = SnapOilPosition(vein_pos);
-				float num29=QueryHeight(vein_pos);
-				bool added=planet.waterItemId==0 || num29>=NORMAL_PLANET_RADIUS || eVeinType2==EVeinType::Oil;
-				if(added) {
-					planet.veins_point[vein_point_type-1]++;
-					planet.veins_amount[vein_point_type-1]+=vein_amount;
+				if(needs_height) {
+					const Vector3 offset = (right * point.x + forward * point.y) * num;
+					Vector3 position = normalized + offset;
+					if(!(QueryHeight(position) >= NORMAL_PLANET_RADIUS))
+						continue;
 				}
+				planet.veins_point[vein_point_type-1]++;
+				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}
 		}
-		tmp_vecs.clear();
 	};
 
 };
@@ -1122,8 +1138,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num10 = dotNet35Random.Next();
 		int num11 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num10);
-		simplexNoise2 = SimplexNoise(num11);
+		simplexNoise.Init(num10);
+		simplexNoise2.Init(num11);
 		heightData.assign(VERTICES_DATALENGTH,0);
 		//debugData.resize(DATALENGTH);
 	}
@@ -1226,8 +1242,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num6 = dotNet35Random.Next();
 		int num7 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num6);
-		simplexNoise2 = SimplexNoise(num7);
+		simplexNoise.Init(num6);
+		simplexNoise2.Init(num7);
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -1293,18 +1309,22 @@ public:
 		num8 += Math.Sin(num6 * 0.15) * 3.0;
 		double num11 = simplexNoise.Noise3DFBM(num6 * num * 1.0,num7 * num2 * 1.1,num8 * num3 * 1.0,6,0.5,1.8);
 		double num12 = simplexNoise2.Noise3DFBM(num6 * num * 1.3 + 0.5,num7 * num2 * 2.8 + 0.2,num8 * num3 * 1.3 + 0.7,3) * 2.0;
-		double num13 = simplexNoise2.Noise3DFBM(num6 * num * 6.0,num7 * num2 * 12.0,num8 * num3 * 6.0,2) * 2.0;
-		num13 = Lerp(num13,num13 * 0.1,modX);
-		double num14 = simplexNoise2.Noise3DFBM(num6 * num * 0.8,num7 * num2 * 0.8,num8 * num3 * 0.8,2) * 2.0;
 		double num15 = num11 * 2.0 + 0.92;
-		double num16 = num12 * (double)Mathf.Abs((float)num14 + 0.5f);
-		num15 += (double)Mathf.Clamp01((float)(num16 - 0.35) * 1.0f);
+		if(num12 > 0.0) {
+			double num14 = simplexNoise2.Noise3DFBM(num6 * num * 0.8,num7 * num2 * 0.8,num8 * num3 * 0.8,2) * 2.0;
+			double num16 = num12 * (double)Mathf.Abs((float)num14 + 0.5f);
+			num15 += (double)Mathf.Clamp01((float)(num16 - 0.35) * 1.0f);
+		}
 		if(num15 < 0.0)
 			num15 *= 2.0;
 		double num17 = Maths::Levelize2(num15);
 		if(num17 > 0.0) {
-			num17 = Maths::Levelize2(num15);
 			num17 = Lerp(Maths::Levelize4(num17),num17,modX);
+		}
+		double num13 = 0.0;
+		if(num17 > 0.0) {
+			num13 = simplexNoise2.Noise3DFBM(num6 * num * 6.0,num7 * num2 * 12.0,num8 * num3 * 6.0,2) * 2.0;
+			num13 = Lerp(num13,num13 * 0.1,modX);
 		}
 		double b = ((!(num17 > 0.0))
 			? ((double)Mathf.Lerp(-1.0f,0.0f,(float)num17 + 1.0f))
@@ -1352,15 +1372,15 @@ public:
 			_mm_add_pd(_mm_mul_pd(fy,_mm_set1_pd(2.8)),_mm_set1_pd(0.2)),
 			_mm_add_pd(_mm_mul_pd(fz,_mm_set1_pd(1.3)),_mm_set1_pd(0.7)),3);
 		detail = _mm_mul_pd(detail,_mm_set1_pd(2.0));
-		__m128d roughness = simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(fx,_mm_set1_pd(6.0)),_mm_mul_pd(fy,_mm_set1_pd(12.0)),_mm_mul_pd(fz,_mm_set1_pd(6.0)),2);
-		roughness = _mm_mul_pd(roughness,_mm_set1_pd(2.0));
-		roughness = Lerp_batch2(roughness,_mm_mul_pd(roughness,_mm_set1_pd(0.1)),_mm_set1_pd(modX));
-		__m128d envelope = simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(fx,_mm_set1_pd(0.8)),_mm_mul_pd(fy,_mm_set1_pd(0.8)),_mm_mul_pd(fz,_mm_set1_pd(0.8)),2);
-		envelope = _mm_mul_pd(envelope,_mm_set1_pd(2.0));
-		// Preserve Mathf's float rounding, clamping and interpolation.
-		__m128 envelopeFloat = _mm_andnot_ps(_mm_set1_ps(-0.0f),_mm_add_ps(_mm_cvtpd_ps(envelope),_mm_set1_ps(0.5f)));
-		__m128d modulation = _mm_mul_pd(detail,_mm_cvtps_pd(envelopeFloat));
-		__m128 clamped = _mm_min_ps(_mm_set1_ps(1.0f),_mm_max_ps(_mm_setzero_ps(),_mm_cvtpd_ps(_mm_sub_pd(modulation,_mm_set1_pd(0.35)))));
+		__m128 clamped = _mm_setzero_ps();
+		if(_mm_movemask_pd(_mm_cmp_pd(detail,_mm_setzero_pd(),_CMP_GT_OQ)) != 0) {
+			__m128d envelope = simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(fx,_mm_set1_pd(0.8)),_mm_mul_pd(fy,_mm_set1_pd(0.8)),_mm_mul_pd(fz,_mm_set1_pd(0.8)),2);
+			envelope = _mm_mul_pd(envelope,_mm_set1_pd(2.0));
+			// Preserve Mathf's float rounding, clamping and interpolation.
+			__m128 envelopeFloat = _mm_andnot_ps(_mm_set1_ps(-0.0f),_mm_add_ps(_mm_cvtpd_ps(envelope),_mm_set1_ps(0.5f)));
+			__m128d modulation = _mm_mul_pd(detail,_mm_cvtps_pd(envelopeFloat));
+			clamped = _mm_min_ps(_mm_set1_ps(1.0f),_mm_max_ps(_mm_setzero_ps(),_mm_cvtpd_ps(_mm_sub_pd(modulation,_mm_set1_pd(0.35)))));
+		}
 		__m128d terrain = _mm_add_pd(_mm_add_pd(_mm_mul_pd(base,_mm_set1_pd(2.0)),_mm_set1_pd(0.92)),_mm_cvtps_pd(clamped));
 		terrain = _mm_blendv_pd(terrain,_mm_mul_pd(terrain,_mm_set1_pd(2.0)),_mm_cmp_pd(terrain,_mm_setzero_pd(),_CMP_LT_OQ));
 		auto levelize = [](__m128d value,int steps) {
@@ -1374,6 +1394,12 @@ public:
 		__m128d terraces = levelize(shaped,4);
 		__m128d interpolated = Lerp_batch2(terraces,shaped,_mm_set1_pd(modX));
 		shaped = _mm_blendv_pd(shaped,interpolated,_mm_cmp_pd(shaped,_mm_setzero_pd(),_CMP_GT_OQ));
+		__m128d roughness = _mm_setzero_pd();
+		if(_mm_movemask_pd(_mm_cmp_pd(shaped,_mm_setzero_pd(),_CMP_GT_OQ)) != 0) {
+			roughness = simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(fx,_mm_set1_pd(6.0)),_mm_mul_pd(fy,_mm_set1_pd(12.0)),_mm_mul_pd(fz,_mm_set1_pd(6.0)),2);
+			roughness = _mm_mul_pd(roughness,_mm_set1_pd(2.0));
+			roughness = Lerp_batch2(roughness,_mm_mul_pd(roughness,_mm_set1_pd(0.1)),_mm_set1_pd(modX));
+		}
 		auto lerpFloat = [](float a,float b,__m128 t) {
 			t = _mm_min_ps(_mm_set1_ps(1.0f),_mm_max_ps(_mm_setzero_ps(),t));
 			return _mm_cvtpd_ps(_mm_add_pd(_mm_set1_pd(a),_mm_mul_pd(_mm_set1_pd(static_cast<double>(b)-a),_mm_cvtps_pd(t))));
@@ -1425,15 +1451,15 @@ public:
 			_mm256_add_pd(_mm256_mul_pd(fy,_mm256_set1_pd(2.8)),_mm256_set1_pd(0.2)),
 			_mm256_add_pd(_mm256_mul_pd(fz,_mm256_set1_pd(1.3)),_mm256_set1_pd(0.7)),3);
 		detail = _mm256_mul_pd(detail,_mm256_set1_pd(2.0));
-		__m256d roughness = simplexNoise2.Noise3DFBM_batch4(_mm256_mul_pd(fx,_mm256_set1_pd(6.0)),_mm256_mul_pd(fy,_mm256_set1_pd(12.0)),_mm256_mul_pd(fz,_mm256_set1_pd(6.0)),2);
-		roughness = _mm256_mul_pd(roughness,_mm256_set1_pd(2.0));
-		roughness = Lerp_batch4(roughness,_mm256_mul_pd(roughness,_mm256_set1_pd(0.1)),_mm256_set1_pd(modX));
-		__m256d envelope = simplexNoise2.Noise3DFBM_batch4(_mm256_mul_pd(fx,_mm256_set1_pd(0.8)),_mm256_mul_pd(fy,_mm256_set1_pd(0.8)),_mm256_mul_pd(fz,_mm256_set1_pd(0.8)),2);
-		envelope = _mm256_mul_pd(envelope,_mm256_set1_pd(2.0));
-		// Preserve Mathf's float rounding, clamping and interpolation.
-		__m128 envelopeFloat = _mm_andnot_ps(_mm_set1_ps(-0.0f),_mm_add_ps(_mm256_cvtpd_ps(envelope),_mm_set1_ps(0.5f)));
-		__m256d modulation = _mm256_mul_pd(detail,_mm256_cvtps_pd(envelopeFloat));
-		__m128 clamped = _mm_min_ps(_mm_set1_ps(1.0f),_mm_max_ps(_mm_setzero_ps(),_mm256_cvtpd_ps(_mm256_sub_pd(modulation,_mm256_set1_pd(0.35)))));
+		__m128 clamped = _mm_setzero_ps();
+		if(_mm256_movemask_pd(_mm256_cmp_pd(detail,_mm256_setzero_pd(),_CMP_GT_OQ)) != 0) {
+			__m256d envelope = simplexNoise2.Noise3DFBM_batch4(_mm256_mul_pd(fx,_mm256_set1_pd(0.8)),_mm256_mul_pd(fy,_mm256_set1_pd(0.8)),_mm256_mul_pd(fz,_mm256_set1_pd(0.8)),2);
+			envelope = _mm256_mul_pd(envelope,_mm256_set1_pd(2.0));
+			// Preserve Mathf's float rounding, clamping and interpolation.
+			__m128 envelopeFloat = _mm_andnot_ps(_mm_set1_ps(-0.0f),_mm_add_ps(_mm256_cvtpd_ps(envelope),_mm_set1_ps(0.5f)));
+			__m256d modulation = _mm256_mul_pd(detail,_mm256_cvtps_pd(envelopeFloat));
+			clamped = _mm_min_ps(_mm_set1_ps(1.0f),_mm_max_ps(_mm_setzero_ps(),_mm256_cvtpd_ps(_mm256_sub_pd(modulation,_mm256_set1_pd(0.35)))));
+		}
 		__m256d terrain = _mm256_add_pd(_mm256_add_pd(_mm256_mul_pd(base,_mm256_set1_pd(2.0)),_mm256_set1_pd(0.92)),_mm256_cvtps_pd(clamped));
 		terrain = _mm256_blendv_pd(terrain,_mm256_mul_pd(terrain,_mm256_set1_pd(2.0)),_mm256_cmp_pd(terrain,_mm256_setzero_pd(),_CMP_LT_OQ));
 		auto levelize = [](__m256d value,int steps) {
@@ -1447,6 +1473,12 @@ public:
 		__m256d terraces = levelize(shaped,4);
 		__m256d interpolated = Lerp_batch4(terraces,shaped,_mm256_set1_pd(modX));
 		shaped = _mm256_blendv_pd(shaped,interpolated,_mm256_cmp_pd(shaped,_mm256_setzero_pd(),_CMP_GT_OQ));
+		__m256d roughness = _mm256_setzero_pd();
+		if(_mm256_movemask_pd(_mm256_cmp_pd(shaped,_mm256_setzero_pd(),_CMP_GT_OQ)) != 0) {
+			roughness = simplexNoise2.Noise3DFBM_batch4(_mm256_mul_pd(fx,_mm256_set1_pd(6.0)),_mm256_mul_pd(fy,_mm256_set1_pd(12.0)),_mm256_mul_pd(fz,_mm256_set1_pd(6.0)),2);
+			roughness = _mm256_mul_pd(roughness,_mm256_set1_pd(2.0));
+			roughness = Lerp_batch4(roughness,_mm256_mul_pd(roughness,_mm256_set1_pd(0.1)),_mm256_set1_pd(modX));
+		}
 		auto lerpFloat = [](float a,float b,__m128 t) {
 			t = _mm_min_ps(_mm_set1_ps(1.0f),_mm_max_ps(_mm_setzero_ps(),t));
 			return _mm256_cvtpd_ps(_mm256_add_pd(_mm256_set1_pd(a),_mm256_mul_pd(_mm256_set1_pd(static_cast<double>(b)-a),_mm256_cvtps_pd(t))));
@@ -1478,8 +1510,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num4 = dotNet35Random.Next();
 		int num5 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num4);
-		simplexNoise2 = SimplexNoise(num5);
+		simplexNoise.Init(num4);
+		simplexNoise2.Init(num5);
 		heightData.assign(VERTICES_DATALENGTH,0);
 		//data.debugData.resize(DATALENGTH);
 	}
@@ -1662,8 +1694,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num4 = dotNet35Random.Next();
 		int num5 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num4);
-		simplexNoise2 = SimplexNoise(num5);
+		simplexNoise.Init(num4);
+		simplexNoise2.Init(num5);
 		int num6 = dotNet35Random.Next();
 		for(int i = 0; i < 80; i++) {
 			VectorLF3 vectorLF = RandomTable::SphericNormal(num6,1.0);
@@ -1745,12 +1777,16 @@ public:
 		double num12 = (0.16 - num11) * 10.0;
 		num12 = ((!(num12 > 0.0)) ? 0.0 : ((num12 > 1.0) ? 1.0 : num12));
 		num12 *= num12;
-		double num13 = (simplexNoise.Noise3DFBM(num4 * 0.005,num5 * 0.005,num3 * 0.005,4) + 0.22) * 5.0;
-		num13 = ((!(num13 > 0.0)) ? 0.0 : ((num13 > 1.0) ? 1.0 : num13));
-		double num14 = Math.Abs(simplexNoise2.Noise3DFBM(num8 * 1.5,num9 * 1.5,num10 * 1.5,2));
-		double num6 = num12 * -1.2 * num13;
-		if(num6 >= 0.0)
+		double num6 = 0.0;
+		if(num12 > 0.0) {
+			double num13 = (simplexNoise.Noise3DFBM(num4 * 0.005,num5 * 0.005,num3 * 0.005,4) + 0.22) * 5.0;
+			num13 = ((!(num13 > 0.0)) ? 0.0 : ((num13 > 1.0) ? 1.0 : num13));
+			num6 = num12 * -1.2 * num13;
+		}
+		if(num6 >= 0.0) {
+			double num14 = Math.Abs(simplexNoise2.Noise3DFBM(num8 * 1.5,num9 * 1.5,num10 * 1.5,2));
 			num6 += num11 * 0.25 + num14 * 0.6;
+		}
 		num6 -= 0.1;
 		double num16 = -0.3 - num6;
 		if(num16 > 0.0) {
@@ -1785,13 +1821,19 @@ public:
 		__m128d ridge = _mm_mul_pd(_mm_sub_pd(_mm_set1_pd(0.16),noise),_mm_set1_pd(10.0));
 		ridge = _mm_and_pd(_mm_min_pd(ridge,one),_mm_cmp_pd(ridge,zero,_CMP_GT_OQ));
 		ridge = _mm_mul_pd(ridge,ridge);
-		__m128d envelope = simplexNoise.Noise3DFBM_batch2(_mm_mul_pd(y,_mm_set1_pd(0.005)),_mm_mul_pd(z,_mm_set1_pd(0.005)),_mm_mul_pd(x,_mm_set1_pd(0.005)),4);
-		envelope = _mm_mul_pd(_mm_add_pd(envelope,_mm_set1_pd(0.22)),_mm_set1_pd(5.0));
-		envelope = _mm_and_pd(_mm_min_pd(envelope,one),_mm_cmp_pd(envelope,zero,_CMP_GT_OQ));
-		__m128d detail = _mm_andnot_pd(sign,simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(warpedX,_mm_set1_pd(1.5)),_mm_mul_pd(warpedY,_mm_set1_pd(1.5)),_mm_mul_pd(warpedZ,_mm_set1_pd(1.5)),2));
+		__m128d envelope = zero;
+		if(_mm_movemask_pd(_mm_cmp_pd(ridge,zero,_CMP_GT_OQ)) != 0) {
+			envelope = simplexNoise.Noise3DFBM_batch2(_mm_mul_pd(y,_mm_set1_pd(0.005)),_mm_mul_pd(z,_mm_set1_pd(0.005)),_mm_mul_pd(x,_mm_set1_pd(0.005)),4);
+			envelope = _mm_mul_pd(_mm_add_pd(envelope,_mm_set1_pd(0.22)),_mm_set1_pd(5.0));
+			envelope = _mm_and_pd(_mm_min_pd(envelope,one),_mm_cmp_pd(envelope,zero,_CMP_GT_OQ));
+		}
 		__m128d height = _mm_mul_pd(_mm_mul_pd(ridge,_mm_set1_pd(-1.2)),envelope);
-		__m128d raised = _mm_add_pd(height,_mm_add_pd(_mm_mul_pd(noise,_mm_set1_pd(0.25)),_mm_mul_pd(detail,_mm_set1_pd(0.6))));
-		height = _mm_blendv_pd(height,raised,_mm_cmp_pd(height,zero,_CMP_GE_OQ));
+		const __m128d raised_mask = _mm_cmp_pd(height,zero,_CMP_GE_OQ);
+		if(_mm_movemask_pd(raised_mask) != 0) {
+			__m128d detail = _mm_andnot_pd(sign,simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(warpedX,_mm_set1_pd(1.5)),_mm_mul_pd(warpedY,_mm_set1_pd(1.5)),_mm_mul_pd(warpedZ,_mm_set1_pd(1.5)),2));
+			__m128d raised = _mm_add_pd(height,_mm_add_pd(_mm_mul_pd(noise,_mm_set1_pd(0.25)),_mm_mul_pd(detail,_mm_set1_pd(0.6))));
+			height = _mm_blendv_pd(height,raised,raised_mask);
+		}
 		height = _mm_sub_pd(height,_mm_set1_pd(0.1));
 		__m128d depth = _mm_sub_pd(_mm_set1_pd(-0.3),height);
 		__m128d depressed = _mm_cmp_pd(depth,zero,_CMP_GT_OQ);
@@ -1835,16 +1877,22 @@ public:
 		__m256d ridge = _mm256_mul_pd(_mm256_sub_pd(_mm256_set1_pd(0.16),noise),_mm256_set1_pd(10.0));
 		ridge = _mm256_and_pd(_mm256_min_pd(ridge,one),_mm256_cmp_pd(ridge,zero,_CMP_GT_OQ));
 		ridge = _mm256_mul_pd(ridge,ridge);
-		__m256d envelope = simplexNoise.Noise3DFBM_batch4(_mm256_mul_pd(y,_mm256_set1_pd(0.005)),_mm256_mul_pd(z,_mm256_set1_pd(0.005)),_mm256_mul_pd(x,_mm256_set1_pd(0.005)),4);
-		envelope = _mm256_mul_pd(_mm256_add_pd(envelope,_mm256_set1_pd(0.22)),_mm256_set1_pd(5.0));
-		envelope = _mm256_and_pd(_mm256_min_pd(envelope,one),_mm256_cmp_pd(envelope,zero,_CMP_GT_OQ));
-		__m256d detail = _mm256_andnot_pd(sign,simplexNoise2.Noise3DFBM_batch4(
-			_mm256_mul_pd(warpedX,_mm256_set1_pd(1.5)),
-			_mm256_mul_pd(warpedY,_mm256_set1_pd(1.5)),
-			_mm256_mul_pd(warpedZ,_mm256_set1_pd(1.5)),2));
+		__m256d envelope = zero;
+		if(_mm256_movemask_pd(_mm256_cmp_pd(ridge,zero,_CMP_GT_OQ)) != 0) {
+			envelope = simplexNoise.Noise3DFBM_batch4(_mm256_mul_pd(y,_mm256_set1_pd(0.005)),_mm256_mul_pd(z,_mm256_set1_pd(0.005)),_mm256_mul_pd(x,_mm256_set1_pd(0.005)),4);
+			envelope = _mm256_mul_pd(_mm256_add_pd(envelope,_mm256_set1_pd(0.22)),_mm256_set1_pd(5.0));
+			envelope = _mm256_and_pd(_mm256_min_pd(envelope,one),_mm256_cmp_pd(envelope,zero,_CMP_GT_OQ));
+		}
 		__m256d height = _mm256_mul_pd(_mm256_mul_pd(ridge,_mm256_set1_pd(-1.2)),envelope);
-		__m256d raised = _mm256_add_pd(height,_mm256_add_pd(_mm256_mul_pd(noise,_mm256_set1_pd(0.25)),_mm256_mul_pd(detail,_mm256_set1_pd(0.6))));
-		height = _mm256_blendv_pd(height,raised,_mm256_cmp_pd(height,zero,_CMP_GE_OQ));
+		const __m256d raised_mask = _mm256_cmp_pd(height,zero,_CMP_GE_OQ);
+		if(_mm256_movemask_pd(raised_mask) != 0) {
+			__m256d detail = _mm256_andnot_pd(sign,simplexNoise2.Noise3DFBM_batch4(
+				_mm256_mul_pd(warpedX,_mm256_set1_pd(1.5)),
+				_mm256_mul_pd(warpedY,_mm256_set1_pd(1.5)),
+				_mm256_mul_pd(warpedZ,_mm256_set1_pd(1.5)),2));
+			__m256d raised = _mm256_add_pd(height,_mm256_add_pd(_mm256_mul_pd(noise,_mm256_set1_pd(0.25)),_mm256_mul_pd(detail,_mm256_set1_pd(0.6))));
+			height = _mm256_blendv_pd(height,raised,raised_mask);
+		}
 		height = _mm256_sub_pd(height,_mm256_set1_pd(0.1));
 		__m256d depth = _mm256_sub_pd(_mm256_set1_pd(-0.3),height);
 		__m256d depressed = _mm256_cmp_pd(depth,zero,_CMP_GT_OQ);
@@ -1871,8 +1919,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num = dotNet35Random.Next();
 		int num2 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num);
-		simplexNoise2 = SimplexNoise(num2);
+		simplexNoise.Init(num);
+		simplexNoise2.Init(num2);
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -1940,12 +1988,16 @@ public:
 		double num12 = (0.16 - num11) * 10.0;
 		num12 = ((!(num12 > 0.0)) ? 0.0 : ((num12 > 1.0) ? 1.0 : num12));
 		num12 *= num12;
-		double num13 = (simplexNoise.Noise3DFBM(num4 * 0.005,num5 * 0.005,num3 * 0.005,4) + 0.22) * 5.0;
-		num13 = ((!(num13 > 0.0)) ? 0.0 : ((num13 > 1.0) ? 1.0 : num13));
-		double num14 = Math.Abs(simplexNoise2.Noise3DFBM(num8 * 1.5,num9 * 1.5,num10 * 1.5,2));
-		double num6 = num12 * -1.2 * num13;
-		if(num6 >= 0.0)
+		double num6 = 0.0;
+		if(num12 > 0.0) {
+			double num13 = (simplexNoise.Noise3DFBM(num4 * 0.005,num5 * 0.005,num3 * 0.005,4) + 0.22) * 5.0;
+			num13 = ((!(num13 > 0.0)) ? 0.0 : ((num13 > 1.0) ? 1.0 : num13));
+			num6 = num12 * -1.2 * num13;
+		}
+		if(num6 >= 0.0) {
+			double num14 = Math.Abs(simplexNoise2.Noise3DFBM(num8 * 1.5,num9 * 1.5,num10 * 1.5,2));
 			num6 += num11 * 0.25 + num14 * 0.6;
+		}
 		num6 -= 0.1;
 		double num15 = -0.3 - num6;
 		if(num15 > 0.0) {
@@ -1983,13 +2035,19 @@ public:
 		__m128d ridge = _mm_mul_pd(_mm_sub_pd(_mm_set1_pd(0.16),noise),_mm_set1_pd(10.0));
 		ridge = _mm_and_pd(_mm_min_pd(ridge,one),_mm_cmp_pd(ridge,zero,_CMP_GT_OQ));
 		ridge = _mm_mul_pd(ridge,ridge);
-		__m128d envelope = simplexNoise.Noise3DFBM_batch2(_mm_mul_pd(y,_mm_set1_pd(0.005)),_mm_mul_pd(z,_mm_set1_pd(0.005)),_mm_mul_pd(x,_mm_set1_pd(0.005)),4);
-		envelope = _mm_mul_pd(_mm_add_pd(envelope,_mm_set1_pd(0.22)),_mm_set1_pd(5.0));
-		envelope = _mm_and_pd(_mm_min_pd(envelope,one),_mm_cmp_pd(envelope,zero,_CMP_GT_OQ));
-		__m128d detail = _mm_andnot_pd(sign,simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(warpedX,_mm_set1_pd(1.5)),_mm_mul_pd(warpedY,_mm_set1_pd(1.5)),_mm_mul_pd(warpedZ,_mm_set1_pd(1.5)),2));
+		__m128d envelope = zero;
+		if(_mm_movemask_pd(_mm_cmp_pd(ridge,zero,_CMP_GT_OQ)) != 0) {
+			envelope = simplexNoise.Noise3DFBM_batch2(_mm_mul_pd(y,_mm_set1_pd(0.005)),_mm_mul_pd(z,_mm_set1_pd(0.005)),_mm_mul_pd(x,_mm_set1_pd(0.005)),4);
+			envelope = _mm_mul_pd(_mm_add_pd(envelope,_mm_set1_pd(0.22)),_mm_set1_pd(5.0));
+			envelope = _mm_and_pd(_mm_min_pd(envelope,one),_mm_cmp_pd(envelope,zero,_CMP_GT_OQ));
+		}
 		__m128d height = _mm_mul_pd(_mm_mul_pd(ridge,_mm_set1_pd(-1.2)),envelope);
-		__m128d raised = _mm_add_pd(height,_mm_add_pd(_mm_mul_pd(noise,_mm_set1_pd(0.25)),_mm_mul_pd(detail,_mm_set1_pd(0.6))));
-		height = _mm_blendv_pd(height,raised,_mm_cmp_pd(height,zero,_CMP_GE_OQ));
+		const __m128d raised_mask = _mm_cmp_pd(height,zero,_CMP_GE_OQ);
+		if(_mm_movemask_pd(raised_mask) != 0) {
+			__m128d detail = _mm_andnot_pd(sign,simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(warpedX,_mm_set1_pd(1.5)),_mm_mul_pd(warpedY,_mm_set1_pd(1.5)),_mm_mul_pd(warpedZ,_mm_set1_pd(1.5)),2));
+			__m128d raised = _mm_add_pd(height,_mm_add_pd(_mm_mul_pd(noise,_mm_set1_pd(0.25)),_mm_mul_pd(detail,_mm_set1_pd(0.6))));
+			height = _mm_blendv_pd(height,raised,raised_mask);
+		}
 		height = _mm_sub_pd(height,_mm_set1_pd(0.1));
 		__m128d depth = _mm_sub_pd(_mm_set1_pd(-0.3),height);
 		__m128d depressed = _mm_cmp_pd(depth,zero,_CMP_GT_OQ);
@@ -2031,16 +2089,22 @@ public:
 		__m256d ridge = _mm256_mul_pd(_mm256_sub_pd(_mm256_set1_pd(0.16),noise),_mm256_set1_pd(10.0));
 		ridge = _mm256_and_pd(_mm256_min_pd(ridge,one),_mm256_cmp_pd(ridge,zero,_CMP_GT_OQ));
 		ridge = _mm256_mul_pd(ridge,ridge);
-		__m256d envelope = simplexNoise.Noise3DFBM_batch4(_mm256_mul_pd(y,_mm256_set1_pd(0.005)),_mm256_mul_pd(z,_mm256_set1_pd(0.005)),_mm256_mul_pd(x,_mm256_set1_pd(0.005)),4);
-		envelope = _mm256_mul_pd(_mm256_add_pd(envelope,_mm256_set1_pd(0.22)),_mm256_set1_pd(5.0));
-		envelope = _mm256_and_pd(_mm256_min_pd(envelope,one),_mm256_cmp_pd(envelope,zero,_CMP_GT_OQ));
-		__m256d detail = _mm256_andnot_pd(sign,simplexNoise2.Noise3DFBM_batch4(
-			_mm256_mul_pd(warpedX,_mm256_set1_pd(1.5)),
-			_mm256_mul_pd(warpedY,_mm256_set1_pd(1.5)),
-			_mm256_mul_pd(warpedZ,_mm256_set1_pd(1.5)),2));
+		__m256d envelope = zero;
+		if(_mm256_movemask_pd(_mm256_cmp_pd(ridge,zero,_CMP_GT_OQ)) != 0) {
+			envelope = simplexNoise.Noise3DFBM_batch4(_mm256_mul_pd(y,_mm256_set1_pd(0.005)),_mm256_mul_pd(z,_mm256_set1_pd(0.005)),_mm256_mul_pd(x,_mm256_set1_pd(0.005)),4);
+			envelope = _mm256_mul_pd(_mm256_add_pd(envelope,_mm256_set1_pd(0.22)),_mm256_set1_pd(5.0));
+			envelope = _mm256_and_pd(_mm256_min_pd(envelope,one),_mm256_cmp_pd(envelope,zero,_CMP_GT_OQ));
+		}
 		__m256d height = _mm256_mul_pd(_mm256_mul_pd(ridge,_mm256_set1_pd(-1.2)),envelope);
-		__m256d raised = _mm256_add_pd(height,_mm256_add_pd(_mm256_mul_pd(noise,_mm256_set1_pd(0.25)),_mm256_mul_pd(detail,_mm256_set1_pd(0.6))));
-		height = _mm256_blendv_pd(height,raised,_mm256_cmp_pd(height,zero,_CMP_GE_OQ));
+		const __m256d raised_mask = _mm256_cmp_pd(height,zero,_CMP_GE_OQ);
+		if(_mm256_movemask_pd(raised_mask) != 0) {
+			__m256d detail = _mm256_andnot_pd(sign,simplexNoise2.Noise3DFBM_batch4(
+				_mm256_mul_pd(warpedX,_mm256_set1_pd(1.5)),
+				_mm256_mul_pd(warpedY,_mm256_set1_pd(1.5)),
+				_mm256_mul_pd(warpedZ,_mm256_set1_pd(1.5)),2));
+			__m256d raised = _mm256_add_pd(height,_mm256_add_pd(_mm256_mul_pd(noise,_mm256_set1_pd(0.25)),_mm256_mul_pd(detail,_mm256_set1_pd(0.6))));
+			height = _mm256_blendv_pd(height,raised,raised_mask);
+		}
 		height = _mm256_sub_pd(height,_mm256_set1_pd(0.1));
 		__m256d depth = _mm256_sub_pd(_mm256_set1_pd(-0.3),height);
 		__m256d depressed = _mm256_cmp_pd(depth,zero,_CMP_GT_OQ);
@@ -2065,8 +2129,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num = dotNet35Random.Next();
 		int num2 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num);
-		simplexNoise2 = SimplexNoise(num2);
+		simplexNoise.Init(num);
+		simplexNoise2.Init(num2);
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -2194,8 +2258,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num10 = dotNet35Random.Next();
 		int num11 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num10);
-		simplexNoise2 = SimplexNoise(num11);
+		simplexNoise.Init(num10);
+		simplexNoise2.Init(num11);
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -2368,9 +2432,9 @@ public:
 				num8 = Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::vector<Vector3> veinVectors(512);
-		std::vector<EVeinType> veinVectorTypes(512,EVeinType::None_vein);
-		std::vector<Vector2> tmp_vecs;
+		std::array<Vector3,vein_group_capacity> veinVectors;
+		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
+		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount = 0;
 		Vector3 birthPoint;
 		if(flag) {
@@ -2406,23 +2470,13 @@ public:
 					if(eVeinType != EVeinType::Oil)
 						target_pos += birthPoint;
 					target_pos.Normalize();
+					const float min_distance_squared = num * num * (eVeinType == EVeinType::Oil ? 100.0f : 196.0f);
+					if(vein_group_too_close(veinVectors,veinVectorCount,target_pos,min_distance_squared))
+						continue;
 					if(eVeinType == EVeinType::Bamboo && QueryHeight(target_pos) > NORMAL_PLANET_REAL_RADIUS - 4.0f)
 						continue;
-					bool flag3 = false;
-					float num15 = ((eVeinType == EVeinType::Oil) ? 100.0f : 196.0f);
-					for(int num16 = 0; num16 < veinVectorCount; num16++)
-					{
-						if((veinVectors[num16] - target_pos).sqrMagnitude() < num * num * num15)
-						{
-							flag3 = true;
-							break;
-						}
-					}
-					if(!flag3)
-					{
-						flag2 = true;
-						break;
-					}
+					flag2 = true;
+					break;
 				}
 				if(flag2)
 				{
@@ -2434,16 +2488,13 @@ public:
 				}
 			}
 		}
+		const float oil_resource_scale = Mathf.Pow(num8,0.5f);
 		for(int vein_group_index = 0; vein_group_index < veinVectorCount; vein_group_index++)
 		{
-			tmp_vecs.clear();
-			Vector3 normalized = Vector3::Normalize(veinVectors[vein_group_index]);
+			int point_count = 1;
 			EVeinType eVeinType2 = veinVectorTypes[vein_group_index];
 			int vein_point_type = (int)eVeinType2;
-			const Quaternion quaternion = Quaternion::FromUpRotation(normalized);
-			Vector3 vector = quaternion * Vector3::right();
-			Vector3 vector2 = quaternion * Vector3::forward();
-			tmp_vecs.push_back(Vector2::zero());
+			tmp_vecs[0] = Vector2::zero();
 			int vein_point_num = Mathf.RoundToInt(array2[vein_point_type] * (float)dotNet35Random2.Next(20,25));
 			if(eVeinType2 == EVeinType::Oil)
 				vein_point_num = 1;
@@ -2451,10 +2502,10 @@ public:
 			int try_num_2 = 0;
 			while(try_num_2++ < 20)
 			{
-				int count = tmp_vecs.size();
+				int count = point_count;
 				for(int vein_point_index = 0; vein_point_index < count; vein_point_index++)
 				{
-					if(tmp_vecs.size() >= vein_point_num)
+					if(point_count >= vein_point_num)
 						break;
 					if(tmp_vecs[vein_point_index].sqrMagnitude() > 36.0f)
 						continue;
@@ -2464,7 +2515,7 @@ public:
 					vector3.Normalize();
 					Vector2 new_vein_point_pos = tmp_vecs[vein_point_index] + vector3;
 					bool flag4 = false;
-					for(int num24 = 0; num24 < tmp_vecs.size(); num24++)
+					for(int num24 = 0; num24 < point_count; num24++)
 					{
 						if((tmp_vecs[num24] - new_vein_point_pos).sqrMagnitude() < 0.85f)
 						{
@@ -2473,23 +2524,19 @@ public:
 						}
 					}
 					if(!flag4)
-						tmp_vecs.push_back(new_vein_point_pos);
+						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
-				if(tmp_vecs.size() >= vein_point_num)
+				if(point_count >= vein_point_num)
 					break;
 			}
-			float num25 = num8;
-			if(eVeinType2 == EVeinType::Oil)
-				num25 = Mathf.Pow(num8,0.5f);
+			const float num25 = eVeinType2 == EVeinType::Oil ? oil_resource_scale : num8;
 			int num26 = Mathf.RoundToInt(static_cast<float>(static_cast<double>(num20) * 100000.0 * static_cast<double>(num25)));
 			if(num26 < 20)
 				num26 = 20;
 			int num27 = ((num26 < 16000) ? Mathf.FloorToInt((float)num26 * 0.9375f) : 15000);
 			int minValue = num26 - num27;
 			int maxValue = num26 + num27 + 1;
-			for(int vein_point_index = 0; vein_point_index < tmp_vecs.size(); vein_point_index++)
-			{
-				Vector3 vector5 = (vector * tmp_vecs[vein_point_index].x + vector2 * tmp_vecs[vein_point_index].y) * num;
+			for(int i = 0;i < point_count;++i) {
 				int vein_amount = Mathf.RoundToInt((float)dotNet35Random2.Next(minValue,maxValue) * 1.1f);
 				if(eVeinType2 != EVeinType::Oil)
 					vein_amount = Mathf.RoundToInt((float)vein_amount * star.galaxy->resource_multiplier);
@@ -2504,20 +2551,11 @@ public:
 					vein_amount = 1;
 				if(star.galaxy->resource_multiplier >= 100.0f && eVeinType2 != EVeinType::Oil)
 					vein_amount = 1000000000;
-				//dotNet35Random2.Next();
-				//Vector3 vein_pos = normalized + vector5;
-				//TODO: 这里对油井坐标未变换！（先不管，目前不变换也是准的）
-				//if(vein.type == EVeinType::Oil)
-				//{
-				//	vein.pos = planet.aux.RawSnap(vein.pos);
-				//}
-				//float num29 = QueryHeight(vein_pos);
 				planet.veins_point[vein_point_type-1]++;
 				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}
 		}
 		//cout << "星球" << planet.id << "矿脉生成完成" << endl;
-		tmp_vecs.clear();
 	};
 };
 
@@ -2621,7 +2659,7 @@ public:
 		num = 0.002 * modX;
 		num2 = 0.002 * modX * modX * 6.66667;
 		num3 = 0.002 * modX;
-		simplexNoise = SimplexNoise(DotNet35Random(planet.seed).Next());
+		simplexNoise.Init(DotNet35Random(planet.seed).Next());
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -2683,8 +2721,6 @@ public:
 	static constexpr double num5 = -0.2;
 	static constexpr double num6 = 0.9;
 	static constexpr double num7 = 0.5;
-	static constexpr double num8 = 2.5;
-	static constexpr double num9 = 0.3;
 
 	double modX,modY;
 	SimplexNoise simplexNoise;
@@ -2702,16 +2738,14 @@ public:
 		double num22 = ((num21 > 0.0) ? Maths::Levelize3(num21,0.7) : Maths::Levelize2(num21,0.5));
 		num22 += 0.618;
 		num22 = ((num22 > -1.0) ? (num22 * 1.5) : (num22 * 4.0));
-		double num23 = simplexNoise2.Noise3DFBM(num12 * num * 2.5,num13 * num2 * 8.0,num14 * num3 * 2.5,2) * 0.6 - 0.3;
-		double num24 = num21 * num8 + num23 + num9;
-		double val = Maths::Levelize(num21 + 0.7);
-		double num25 = simplexNoise.Noise3DFBM(num12 * num * modX,num13 * num2 * modX,num14 * num3 * modX,6) * num4 + num5;
-		double num26 = simplexNoise2.Noise3DFBM(num12 * 0.0025,num13 * 0.0025,num14 * 0.0025,3) * num4 * num6 + num7;
-		double num27 = ((num26 > 0.0) ? (num26 * 0.5) : num26);
-		double x = (num25 + num27 + 5.0) * 0.13;
-		x = Math.Pow(x,6.0) * 24.0 - 24.0;
-		double num28 = ((num22 >= 0.0 - modY) ? 0.0 : Math.Pow(Math.Min(Math.Abs(num22 + modY) / 5.0,1.0),1.0));
-		double num15 = num22 * (1.0 - num28) + x * num28;
+		double num15 = num22;
+		if(num22 < -modY) {
+			double num25 = simplexNoise.Noise3DFBM(num12 * num * modX,num13 * num2 * modX,num14 * num3 * modX,6) * num4 + num5;
+			double x = (num25 + num19 + 5.0) * 0.13;
+			x = Math.Pow(x,6.0) * 24.0 - 24.0;
+			double weight = Math.Pow(Math.Min(Math.Abs(num22 + modY) / 5.0,1.0),1.0);
+			num15 = num22 * (1.0 - weight) + x * weight;
+		}
 		num15 = ((num15 > 0.0) ? (num15 * 0.5) : num15);
 		heightData[index] = (unsigned short)(((double)NORMAL_PLANET_RADIUS + num15 + 0.2) * 100.0);
 	}
@@ -2747,18 +2781,21 @@ public:
 
 		height = _mm_add_pd(height,_mm_set1_pd(0.618));
 		height = _mm_mul_pd(height,_mm_blendv_pd(_mm_set1_pd(4.0),_mm_set1_pd(1.5),_mm_cmp_pd(height,_mm_set1_pd(-1.0),_CMP_GT_OQ)));
-		__m128d deep = simplexNoise.Noise3DFBM_batch2(
-			_mm_mul_pd(_mm_mul_pd(x,_mm_set1_pd(num)),_mm_set1_pd(modX)),
-			_mm_mul_pd(_mm_mul_pd(y,_mm_set1_pd(num2)),_mm_set1_pd(modX)),
-			_mm_mul_pd(_mm_mul_pd(z,_mm_set1_pd(num3)),_mm_set1_pd(modX)),6);
-		deep = _mm_add_pd(_mm_mul_pd(deep,_mm_set1_pd(num4)),_mm_set1_pd(num5));
-		// detail already contains the identical low-frequency noise and positive-lane scaling.
-		deep = _mm_mul_pd(_mm_add_pd(_mm_add_pd(deep,detail),_mm_set1_pd(5.0)),_mm_set1_pd(0.13));
-		deep = _mm_sub_pd(_mm_mul_pd(Pow_batch2(deep,6.0),_mm_set1_pd(24.0)),_mm_set1_pd(24.0));
-		__m128d weight = _mm_min_pd(_mm_div_pd(_mm_andnot_pd(_mm_set1_pd(-0.0),_mm_add_pd(height,_mm_set1_pd(modY))),_mm_set1_pd(5.0)),_mm_set1_pd(1.0));
-		weight = Pow_batch2(weight,1.0);
-		weight = _mm_blendv_pd(weight,zero,_mm_cmp_pd(height,_mm_set1_pd(0.0-modY),_CMP_GE_OQ));
-		height = _mm_add_pd(_mm_mul_pd(height,_mm_sub_pd(_mm_set1_pd(1.0),weight)),_mm_mul_pd(deep,weight));
+		// 只有至少一路需要混合深层地形时才计算深层噪声。
+		if(_mm_movemask_pd(_mm_cmp_pd(height,_mm_set1_pd(-modY),_CMP_LT_OQ)) != 0) {
+			__m128d deep = simplexNoise.Noise3DFBM_batch2(
+				_mm_mul_pd(_mm_mul_pd(x,_mm_set1_pd(num)),_mm_set1_pd(modX)),
+				_mm_mul_pd(_mm_mul_pd(y,_mm_set1_pd(num2)),_mm_set1_pd(modX)),
+				_mm_mul_pd(_mm_mul_pd(z,_mm_set1_pd(num3)),_mm_set1_pd(modX)),6);
+			deep = _mm_add_pd(_mm_mul_pd(deep,_mm_set1_pd(num4)),_mm_set1_pd(num5));
+			// detail already contains the identical low-frequency noise and positive-lane scaling.
+			deep = _mm_mul_pd(_mm_add_pd(_mm_add_pd(deep,detail),_mm_set1_pd(5.0)),_mm_set1_pd(0.13));
+			deep = _mm_sub_pd(_mm_mul_pd(Pow_batch2(deep,6.0),_mm_set1_pd(24.0)),_mm_set1_pd(24.0));
+			__m128d weight = _mm_min_pd(_mm_div_pd(_mm_andnot_pd(_mm_set1_pd(-0.0),_mm_add_pd(height,_mm_set1_pd(modY))),_mm_set1_pd(5.0)),_mm_set1_pd(1.0));
+			weight = Pow_batch2(weight,1.0);
+			weight = _mm_blendv_pd(weight,zero,_mm_cmp_pd(height,_mm_set1_pd(0.0-modY),_CMP_GE_OQ));
+			height = _mm_add_pd(_mm_mul_pd(height,_mm_sub_pd(_mm_set1_pd(1.0),weight)),_mm_mul_pd(deep,weight));
+		}
 		height = _mm_blendv_pd(height,_mm_mul_pd(height,_mm_set1_pd(0.5)),_mm_cmp_pd(height,zero,_CMP_GT_OQ));
 		height = _mm_mul_pd(_mm_add_pd(_mm_add_pd(_mm_set1_pd((double)NORMAL_PLANET_RADIUS),height),_mm_set1_pd(0.2)),_mm_set1_pd(100.0));
 		double values[2];
@@ -2797,18 +2834,21 @@ public:
 
 		height = _mm256_add_pd(height,_mm256_set1_pd(0.618));
 		height = _mm256_mul_pd(height,_mm256_blendv_pd(_mm256_set1_pd(4.0),_mm256_set1_pd(1.5),_mm256_cmp_pd(height,_mm256_set1_pd(-1.0),_CMP_GT_OQ)));
-		__m256d deep = simplexNoise.Noise3DFBM_batch4(
-			_mm256_mul_pd(_mm256_mul_pd(x,_mm256_set1_pd(num)),_mm256_set1_pd(modX)),
-			_mm256_mul_pd(_mm256_mul_pd(y,_mm256_set1_pd(num2)),_mm256_set1_pd(modX)),
-			_mm256_mul_pd(_mm256_mul_pd(z,_mm256_set1_pd(num3)),_mm256_set1_pd(modX)),6);
-		deep = _mm256_add_pd(_mm256_mul_pd(deep,_mm256_set1_pd(num4)),_mm256_set1_pd(num5));
-		// detail already contains the identical low-frequency noise and positive-lane scaling.
-		deep = _mm256_mul_pd(_mm256_add_pd(_mm256_add_pd(deep,detail),_mm256_set1_pd(5.0)),_mm256_set1_pd(0.13));
-		deep = _mm256_sub_pd(_mm256_mul_pd(Pow_batch4(deep,6.0),_mm256_set1_pd(24.0)),_mm256_set1_pd(24.0));
-		__m256d weight = _mm256_min_pd(_mm256_div_pd(_mm256_andnot_pd(_mm256_set1_pd(-0.0),_mm256_add_pd(height,_mm256_set1_pd(modY))),_mm256_set1_pd(5.0)),_mm256_set1_pd(1.0));
-		weight = Pow_batch4(weight,1.0);
-		weight = _mm256_blendv_pd(weight,zero,_mm256_cmp_pd(height,_mm256_set1_pd(0.0-modY),_CMP_GE_OQ));
-		height = _mm256_add_pd(_mm256_mul_pd(height,_mm256_sub_pd(_mm256_set1_pd(1.0),weight)),_mm256_mul_pd(deep,weight));
+		// 只有至少一路需要混合深层地形时才计算深层噪声。
+		if(_mm256_movemask_pd(_mm256_cmp_pd(height,_mm256_set1_pd(-modY),_CMP_LT_OQ)) != 0) {
+			__m256d deep = simplexNoise.Noise3DFBM_batch4(
+				_mm256_mul_pd(_mm256_mul_pd(x,_mm256_set1_pd(num)),_mm256_set1_pd(modX)),
+				_mm256_mul_pd(_mm256_mul_pd(y,_mm256_set1_pd(num2)),_mm256_set1_pd(modX)),
+				_mm256_mul_pd(_mm256_mul_pd(z,_mm256_set1_pd(num3)),_mm256_set1_pd(modX)),6);
+			deep = _mm256_add_pd(_mm256_mul_pd(deep,_mm256_set1_pd(num4)),_mm256_set1_pd(num5));
+			// detail already contains the identical low-frequency noise and positive-lane scaling.
+			deep = _mm256_mul_pd(_mm256_add_pd(_mm256_add_pd(deep,detail),_mm256_set1_pd(5.0)),_mm256_set1_pd(0.13));
+			deep = _mm256_sub_pd(_mm256_mul_pd(Pow_batch4(deep,6.0),_mm256_set1_pd(24.0)),_mm256_set1_pd(24.0));
+			__m256d weight = _mm256_min_pd(_mm256_div_pd(_mm256_andnot_pd(_mm256_set1_pd(-0.0),_mm256_add_pd(height,_mm256_set1_pd(modY))),_mm256_set1_pd(5.0)),_mm256_set1_pd(1.0));
+			weight = Pow_batch4(weight,1.0);
+			weight = _mm256_blendv_pd(weight,zero,_mm256_cmp_pd(height,_mm256_set1_pd(0.0-modY),_CMP_GE_OQ));
+			height = _mm256_add_pd(_mm256_mul_pd(height,_mm256_sub_pd(_mm256_set1_pd(1.0),weight)),_mm256_mul_pd(deep,weight));
+		}
 		height = _mm256_blendv_pd(height,_mm256_mul_pd(height,_mm256_set1_pd(0.5)),_mm256_cmp_pd(height,zero,_CMP_GT_OQ));
 		height = _mm256_mul_pd(_mm256_add_pd(_mm256_add_pd(_mm256_set1_pd((double)NORMAL_PLANET_RADIUS),height),_mm256_set1_pd(0.2)),_mm256_set1_pd(100.0));
 		double values[4];
@@ -2824,8 +2864,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num10 = dotNet35Random.Next();
 		int num11 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num10);
-		simplexNoise2 = SimplexNoise(num11);
+		simplexNoise.Init(num10);
+		simplexNoise2.Init(num11);
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -2961,9 +3001,11 @@ public:
 		double num16 = (0.16 - num15) * 10.0;
 		num16 = ((!(num16 > 0.0)) ? 0.0 : ((num16 > 1.0) ? 1.0 : num16));
 		num16 *= num16;
-		double num17 = (simplexNoise3.Noise3DFBM(num10 * 0.005,num11 * 0.005,num9 * 0.005,4) + 0.22) * 5.0;
-		num17 = ((!(num17 > 0.0)) ? 0.0 : ((num17 > 1.0) ? 1.0 : num17));
-		double num18 = Math.Abs(simplexNoise4.Noise3DFBM(num12 * 1.5,num13 * 1.5,num14 * 1.5,2));
+		double num17 = 0.0;
+		if(num16 > 0.0) {
+			num17 = (simplexNoise3.Noise3DFBM(num10 * 0.005,num11 * 0.005,num9 * 0.005,4) + 0.22) * 5.0;
+			num17 = ((!(num17 > 0.0)) ? 0.0 : ((num17 > 1.0) ? 1.0 : num17));
+		}
 		double num19 = 0.0;
 		double num20 = 0.0;
 		double num21 = simplexNoise2.Noise3DFBM(num9 * num * 5.0,num10 * num2 * 5.0,num11 * num3 * 5.0,4);
@@ -2997,18 +3039,23 @@ public:
 		double f = Mathf.Pow((float)((simplexNoise.Noise3DFBM(num9 * 0.6,num10 * 0.6,num11 * 0.6,4,0.5,1.8) + 1.0) * 0.5),1.3f);
 		double x = simplexNoise2.Noise3DFBM(num9 * 6.0,num10 * 6.0,num11 * 6.0,5);
 		x = Remap(-1.0,1.0,-0.1,0.15,x);
-		double num31 = simplexNoise2.Noise3DFBM(num9 * 5.0 * 3.0,num10 * 5.0,num11 * 5.0,1);
-		double num32 = simplexNoise2.Noise3DFBM(num9 * 5.0 * 3.0 + num31 * 0.3,num10 * 5.0 + num31 * 0.3,num11 * 5.0 + num31 * 0.3,5) * 0.1;
 		f = (float)Maths::Levelize(Maths::Levelize4(f));
 		f = Math.Min(1.0,f);
-		if(!(f > 0.8))
-			f = ((!(f > 0.4)) ? (f + x) : (f + num32));
+		if(f <= 0.4) {
+			f += x;
+		} else if(f <= 0.8) {
+			double num31 = simplexNoise2.Noise3DFBM(num9 * 5.0 * 3.0,num10 * 5.0,num11 * 5.0,1);
+			double num32 = simplexNoise2.Noise3DFBM(num9 * 5.0 * 3.0 + num31 * 0.3,num10 * 5.0 + num31 * 0.3,num11 * 5.0 + num31 * 0.3,5) * 0.1;
+			f += num32;
+		}
 		double a = f * 2.5 - f * num23;
 		num19 = Max(a,x * 2.0);
 		double num33 = (2.0 - num19) / 2.0;
 		num19 -= num16 * 1.2 * num17 * num33;
-		if(num19 >= 0.0)
+		if(num19 >= 0.0) {
+			double num18 = Math.Abs(simplexNoise4.Noise3DFBM(num12 * 1.5,num13 * 1.5,num14 * 1.5,2));
 			num19 += (num15 * 0.25 + num18 * 0.6) * num33;
+		}
 		num19 -= 0.1;
 		heightData[index] = (unsigned short)(((double)NORMAL_PLANET_RADIUS + num19 + 0.1) * 100.0);
 	}
@@ -3035,10 +3082,12 @@ public:
 		__m128d ridge = _mm_mul_pd(_mm_sub_pd(_mm_set1_pd(0.16),noise),_mm_set1_pd(10.0));
 		ridge = _mm_and_pd(_mm_min_pd(ridge,one),_mm_cmp_pd(ridge,zero,_CMP_GT_OQ));
 		ridge = _mm_mul_pd(ridge,ridge);
-		__m128d envelope = simplexNoise3.Noise3DFBM_batch2(_mm_mul_pd(y,_mm_set1_pd(0.005)),_mm_mul_pd(z,_mm_set1_pd(0.005)),_mm_mul_pd(x,_mm_set1_pd(0.005)),4);
-		envelope = _mm_mul_pd(_mm_add_pd(envelope,_mm_set1_pd(0.22)),_mm_set1_pd(5.0));
-		envelope = _mm_and_pd(_mm_min_pd(envelope,one),_mm_cmp_pd(envelope,zero,_CMP_GT_OQ));
-		__m128d detail = _mm_andnot_pd(sign,simplexNoise4.Noise3DFBM_batch2(_mm_mul_pd(warpedX,_mm_set1_pd(1.5)),_mm_mul_pd(warpedY,_mm_set1_pd(1.5)),_mm_mul_pd(warpedZ,_mm_set1_pd(1.5)),2));
+		__m128d envelope = zero;
+		if(_mm_movemask_pd(_mm_cmp_pd(ridge,zero,_CMP_GT_OQ)) != 0) {
+			envelope = simplexNoise3.Noise3DFBM_batch2(_mm_mul_pd(y,_mm_set1_pd(0.005)),_mm_mul_pd(z,_mm_set1_pd(0.005)),_mm_mul_pd(x,_mm_set1_pd(0.005)),4);
+			envelope = _mm_mul_pd(_mm_add_pd(envelope,_mm_set1_pd(0.22)),_mm_set1_pd(5.0));
+			envelope = _mm_and_pd(_mm_min_pd(envelope,one),_mm_cmp_pd(envelope,zero,_CMP_GT_OQ));
+		}
 
 		__m128d craterNoise = simplexNoise2.Noise3DFBM_batch2(
 			_mm_mul_pd(_mm_mul_pd(x,_mm_set1_pd(num)),_mm_set1_pd(5.0)),
@@ -3075,22 +3124,30 @@ public:
 		terrain = PowFloat_batch2(_mm_mul_pd(_mm_add_pd(terrain,one),_mm_set1_pd(0.5)),1.3f);
 		__m128d lowNoise = simplexNoise2.Noise3DFBM_batch2(_mm_mul_pd(x,_mm_set1_pd(6.0)),_mm_mul_pd(y,_mm_set1_pd(6.0)),_mm_mul_pd(z,_mm_set1_pd(6.0)),5);
 		lowNoise = Remap_batch2(-1.0,1.0,-0.1,0.15,lowNoise);
-		__m128d tx = _mm_mul_pd(_mm_mul_pd(x,_mm_set1_pd(5.0)),_mm_set1_pd(3.0));
-		__m128d ty = _mm_mul_pd(y,_mm_set1_pd(5.0));
-		__m128d tz = _mm_mul_pd(z,_mm_set1_pd(5.0));
-		__m128d warp = simplexNoise2.Noise3DFBM_batch2(tx,ty,tz,1);
-		warp = _mm_mul_pd(warp,_mm_set1_pd(0.3));
-		__m128d highNoise = simplexNoise2.Noise3DFBM_batch2(_mm_add_pd(tx,warp),_mm_add_pd(ty,warp),_mm_add_pd(tz,warp),5);
-		highNoise = _mm_mul_pd(highNoise,_mm_set1_pd(0.1));
 		terrain = _mm_cvtps_pd(_mm_cvtpd_ps(Levelize_batch2(Levelize_batch2(terrain,4))));
 		terrain = _mm_min_pd(one,terrain);
-		__m128d varied = _mm_blendv_pd(_mm_add_pd(terrain,lowNoise),_mm_add_pd(terrain,highNoise),_mm_cmp_pd(terrain,_mm_set1_pd(0.4),_CMP_GT_OQ));
-		terrain = _mm_blendv_pd(varied,terrain,_mm_cmp_pd(terrain,_mm_set1_pd(0.8),_CMP_GT_OQ));
+		const __m128d use_high = _mm_and_pd(_mm_cmp_pd(terrain,_mm_set1_pd(0.4),_CMP_GT_OQ),
+			_mm_cmp_pd(terrain,_mm_set1_pd(0.8),_CMP_LE_OQ));
+		terrain = _mm_blendv_pd(terrain,_mm_add_pd(terrain,lowNoise),_mm_cmp_pd(terrain,_mm_set1_pd(0.4),_CMP_LE_OQ));
+		if(_mm_movemask_pd(use_high) != 0) {
+			__m128d tx = _mm_mul_pd(_mm_mul_pd(x,_mm_set1_pd(5.0)),_mm_set1_pd(3.0));
+			__m128d ty = _mm_mul_pd(y,_mm_set1_pd(5.0));
+			__m128d tz = _mm_mul_pd(z,_mm_set1_pd(5.0));
+			__m128d warp = simplexNoise2.Noise3DFBM_batch2(tx,ty,tz,1);
+			warp = _mm_mul_pd(warp,_mm_set1_pd(0.3));
+			__m128d highNoise = simplexNoise2.Noise3DFBM_batch2(_mm_add_pd(tx,warp),_mm_add_pd(ty,warp),_mm_add_pd(tz,warp),5);
+			highNoise = _mm_mul_pd(highNoise,_mm_set1_pd(0.1));
+			terrain = _mm_blendv_pd(terrain,_mm_add_pd(terrain,highNoise),use_high);
+		}
 		__m128d height = Max_batch2(_mm_sub_pd(_mm_mul_pd(terrain,_mm_set1_pd(2.5)),_mm_mul_pd(terrain,peak)),_mm_mul_pd(lowNoise,_mm_set1_pd(2.0)));
 		__m128d depth = _mm_div_pd(_mm_sub_pd(_mm_set1_pd(2.0),height),_mm_set1_pd(2.0));
 		height = _mm_sub_pd(height,_mm_mul_pd(_mm_mul_pd(_mm_mul_pd(ridge,_mm_set1_pd(1.2)),envelope),depth));
-		__m128d raised = _mm_add_pd(height,_mm_mul_pd(_mm_add_pd(_mm_mul_pd(noise,_mm_set1_pd(0.25)),_mm_mul_pd(detail,_mm_set1_pd(0.6))),depth));
-		height = _mm_blendv_pd(height,raised,_mm_cmp_pd(height,zero,_CMP_GE_OQ));
+		const __m128d raised_mask = _mm_cmp_pd(height,zero,_CMP_GE_OQ);
+		if(_mm_movemask_pd(raised_mask) != 0) {
+			__m128d detail = _mm_andnot_pd(sign,simplexNoise4.Noise3DFBM_batch2(_mm_mul_pd(warpedX,_mm_set1_pd(1.5)),_mm_mul_pd(warpedY,_mm_set1_pd(1.5)),_mm_mul_pd(warpedZ,_mm_set1_pd(1.5)),2));
+			__m128d raised = _mm_add_pd(height,_mm_mul_pd(_mm_add_pd(_mm_mul_pd(noise,_mm_set1_pd(0.25)),_mm_mul_pd(detail,_mm_set1_pd(0.6))),depth));
+			height = _mm_blendv_pd(height,raised,raised_mask);
+		}
 		height = _mm_sub_pd(height,_mm_set1_pd(0.1));
 		height = _mm_mul_pd(_mm_add_pd(_mm_add_pd(_mm_set1_pd((double)NORMAL_PLANET_RADIUS),height),_mm_set1_pd(0.1)),_mm_set1_pd(100.0));
 		double values[2];
@@ -3120,13 +3177,12 @@ public:
 		__m256d ridge = _mm256_mul_pd(_mm256_sub_pd(_mm256_set1_pd(0.16),noise),_mm256_set1_pd(10.0));
 		ridge = _mm256_and_pd(_mm256_min_pd(ridge,one),_mm256_cmp_pd(ridge,zero,_CMP_GT_OQ));
 		ridge = _mm256_mul_pd(ridge,ridge);
-		__m256d envelope = simplexNoise3.Noise3DFBM_batch4(_mm256_mul_pd(y,_mm256_set1_pd(0.005)),_mm256_mul_pd(z,_mm256_set1_pd(0.005)),_mm256_mul_pd(x,_mm256_set1_pd(0.005)),4);
-		envelope = _mm256_mul_pd(_mm256_add_pd(envelope,_mm256_set1_pd(0.22)),_mm256_set1_pd(5.0));
-		envelope = _mm256_and_pd(_mm256_min_pd(envelope,one),_mm256_cmp_pd(envelope,zero,_CMP_GT_OQ));
-		__m256d detail = _mm256_andnot_pd(sign,simplexNoise4.Noise3DFBM_batch4(
-			_mm256_mul_pd(warpedX,_mm256_set1_pd(1.5)),
-			_mm256_mul_pd(warpedY,_mm256_set1_pd(1.5)),
-			_mm256_mul_pd(warpedZ,_mm256_set1_pd(1.5)),2));
+		__m256d envelope = zero;
+		if(_mm256_movemask_pd(_mm256_cmp_pd(ridge,zero,_CMP_GT_OQ)) != 0) {
+			envelope = simplexNoise3.Noise3DFBM_batch4(_mm256_mul_pd(y,_mm256_set1_pd(0.005)),_mm256_mul_pd(z,_mm256_set1_pd(0.005)),_mm256_mul_pd(x,_mm256_set1_pd(0.005)),4);
+			envelope = _mm256_mul_pd(_mm256_add_pd(envelope,_mm256_set1_pd(0.22)),_mm256_set1_pd(5.0));
+			envelope = _mm256_and_pd(_mm256_min_pd(envelope,one),_mm256_cmp_pd(envelope,zero,_CMP_GT_OQ));
+		}
 
 		__m256d craterNoise = simplexNoise2.Noise3DFBM_batch4(
 			_mm256_mul_pd(_mm256_mul_pd(x,_mm256_set1_pd(num)),_mm256_set1_pd(5.0)),
@@ -3163,22 +3219,33 @@ public:
 		terrain = PowFloat_batch4(_mm256_mul_pd(_mm256_add_pd(terrain,one),_mm256_set1_pd(0.5)),1.3f);
 		__m256d lowNoise = simplexNoise2.Noise3DFBM_batch4(_mm256_mul_pd(x,_mm256_set1_pd(6.0)),_mm256_mul_pd(y,_mm256_set1_pd(6.0)),_mm256_mul_pd(z,_mm256_set1_pd(6.0)),5);
 		lowNoise = Remap_batch4(-1.0,1.0,-0.1,0.15,lowNoise);
-		__m256d tx = _mm256_mul_pd(_mm256_mul_pd(x,_mm256_set1_pd(5.0)),_mm256_set1_pd(3.0));
-		__m256d ty = _mm256_mul_pd(y,_mm256_set1_pd(5.0));
-		__m256d tz = _mm256_mul_pd(z,_mm256_set1_pd(5.0));
-		__m256d warp = simplexNoise2.Noise3DFBM_batch4(tx,ty,tz,1);
-		warp = _mm256_mul_pd(warp,_mm256_set1_pd(0.3));
-		__m256d highNoise = simplexNoise2.Noise3DFBM_batch4(_mm256_add_pd(tx,warp),_mm256_add_pd(ty,warp),_mm256_add_pd(tz,warp),5);
-		highNoise = _mm256_mul_pd(highNoise,_mm256_set1_pd(0.1));
 		terrain = _mm256_cvtps_pd(_mm256_cvtpd_ps(Levelize_batch4(Levelize_batch4(terrain,4))));
 		terrain = _mm256_min_pd(one,terrain);
-		__m256d varied = _mm256_blendv_pd(_mm256_add_pd(terrain,lowNoise),_mm256_add_pd(terrain,highNoise),_mm256_cmp_pd(terrain,_mm256_set1_pd(0.4),_CMP_GT_OQ));
-		terrain = _mm256_blendv_pd(varied,terrain,_mm256_cmp_pd(terrain,_mm256_set1_pd(0.8),_CMP_GT_OQ));
+		const __m256d use_high = _mm256_and_pd(_mm256_cmp_pd(terrain,_mm256_set1_pd(0.4),_CMP_GT_OQ),
+			_mm256_cmp_pd(terrain,_mm256_set1_pd(0.8),_CMP_LE_OQ));
+		terrain = _mm256_blendv_pd(terrain,_mm256_add_pd(terrain,lowNoise),_mm256_cmp_pd(terrain,_mm256_set1_pd(0.4),_CMP_LE_OQ));
+		if(_mm256_movemask_pd(use_high) != 0) {
+			__m256d tx = _mm256_mul_pd(_mm256_mul_pd(x,_mm256_set1_pd(5.0)),_mm256_set1_pd(3.0));
+			__m256d ty = _mm256_mul_pd(y,_mm256_set1_pd(5.0));
+			__m256d tz = _mm256_mul_pd(z,_mm256_set1_pd(5.0));
+			__m256d warp = simplexNoise2.Noise3DFBM_batch4(tx,ty,tz,1);
+			warp = _mm256_mul_pd(warp,_mm256_set1_pd(0.3));
+			__m256d highNoise = simplexNoise2.Noise3DFBM_batch4(_mm256_add_pd(tx,warp),_mm256_add_pd(ty,warp),_mm256_add_pd(tz,warp),5);
+			highNoise = _mm256_mul_pd(highNoise,_mm256_set1_pd(0.1));
+			terrain = _mm256_blendv_pd(terrain,_mm256_add_pd(terrain,highNoise),use_high);
+		}
 		__m256d height = Max_batch4(_mm256_sub_pd(_mm256_mul_pd(terrain,_mm256_set1_pd(2.5)),_mm256_mul_pd(terrain,peak)),_mm256_mul_pd(lowNoise,_mm256_set1_pd(2.0)));
 		__m256d depth = _mm256_div_pd(_mm256_sub_pd(_mm256_set1_pd(2.0),height),_mm256_set1_pd(2.0));
 		height = _mm256_sub_pd(height,_mm256_mul_pd(_mm256_mul_pd(_mm256_mul_pd(ridge,_mm256_set1_pd(1.2)),envelope),depth));
-		__m256d raised = _mm256_add_pd(height,_mm256_mul_pd(_mm256_add_pd(_mm256_mul_pd(noise,_mm256_set1_pd(0.25)),_mm256_mul_pd(detail,_mm256_set1_pd(0.6))),depth));
-		height = _mm256_blendv_pd(height,raised,_mm256_cmp_pd(height,zero,_CMP_GE_OQ));
+		const __m256d raised_mask = _mm256_cmp_pd(height,zero,_CMP_GE_OQ);
+		if(_mm256_movemask_pd(raised_mask) != 0) {
+			__m256d detail = _mm256_andnot_pd(sign,simplexNoise4.Noise3DFBM_batch4(
+				_mm256_mul_pd(warpedX,_mm256_set1_pd(1.5)),
+				_mm256_mul_pd(warpedY,_mm256_set1_pd(1.5)),
+				_mm256_mul_pd(warpedZ,_mm256_set1_pd(1.5)),2));
+			__m256d raised = _mm256_add_pd(height,_mm256_mul_pd(_mm256_add_pd(_mm256_mul_pd(noise,_mm256_set1_pd(0.25)),_mm256_mul_pd(detail,_mm256_set1_pd(0.6))),depth));
+			height = _mm256_blendv_pd(height,raised,raised_mask);
+		}
 		height = _mm256_sub_pd(height,_mm256_set1_pd(0.1));
 		height = _mm256_mul_pd(_mm256_add_pd(_mm256_add_pd(_mm256_set1_pd((double)NORMAL_PLANET_RADIUS),height),_mm256_set1_pd(0.1)),_mm256_set1_pd(100.0));
 		double values[4];
@@ -3194,10 +3261,10 @@ public:
 		int num5 = dotNet35Random.Next();
 		int num6 = dotNet35Random.Next();
 		int num7 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num4);
-		simplexNoise2 = SimplexNoise(num5);
-		simplexNoise3 = SimplexNoise(num6);
-		simplexNoise4 = SimplexNoise(num7);
+		simplexNoise.Init(num4);
+		simplexNoise2.Init(num5);
+		simplexNoise3.Init(num6);
+		simplexNoise4.Init(num7);
 		int num8 = dotNet35Random.Next();
 
 		for(int i = 0; i < 10; i++) {
@@ -3418,9 +3485,9 @@ public:
 		int num7 = dotNet35Random.Next();
 		int num8 = dotNet35Random.Next();
 		int num9 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num7);
-		simplexNoise2 = SimplexNoise(num8);
-		simplexNoise3 = SimplexNoise(num9);
+		simplexNoise.Init(num7);
+		simplexNoise2.Init(num8);
+		simplexNoise3.Init(num9);
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -3625,9 +3692,9 @@ public:
 				num8 = Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::vector<Vector3> veinVectors(512);
-		std::vector<EVeinType> veinVectorTypes(512,EVeinType::None_vein);
-		std::vector<Vector2> tmp_vecs;
+		std::array<Vector3,vein_group_capacity> veinVectors;
+		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
+		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount = 0;
 		Vector3 birthPoint;
 		if(flag) {
@@ -3665,27 +3732,17 @@ public:
 					if(eVeinType != EVeinType::Oil)
 						target_pos += birthPoint;
 					target_pos.Normalize();
+					const float min_distance_squared = num * num * (eVeinType == EVeinType::Oil ? 100.0f : 196.0f);
+					if(vein_group_too_close(veinVectors,veinVectorCount,target_pos,min_distance_squared))
+						continue;
 					float target_height = QueryHeight(target_pos);
 					if(target_height < NORMAL_PLANET_RADIUS
 						|| (eVeinType == EVeinType::Oil && target_height < NORMAL_PLANET_RADIUS + 0.5f)
 						|| ((int)eVeinType <= 2 && target_height > NORMAL_PLANET_RADIUS + 0.7f)
 						|| ((eVeinType == EVeinType::Silicium || eVeinType == EVeinType::Titanium) && target_height <= NORMAL_PLANET_RADIUS + 0.7f))
 						continue;
-					bool flag3 = false;
-					float num15 = ((eVeinType == EVeinType::Oil) ? 100.0f : 196.0f);
-					for(int num16 = 0; num16 < veinVectorCount; num16++)
-					{
-						if((veinVectors[num16] - target_pos).sqrMagnitude() < num * num * num15)
-						{
-							flag3 = true;
-							break;
-						}
-					}
-					if(!flag3)
-					{
-						flag2 = true;
-						break;
-					}
+					flag2 = true;
+					break;
 				}
 				if(flag2)
 				{
@@ -3697,16 +3754,14 @@ public:
 				}
 			}
 		}
+		const float oil_resource_scale = Mathf.Pow(num8,0.5f);
 		for(int vein_group_index = 0; vein_group_index < veinVectorCount; vein_group_index++)
 		{
-			tmp_vecs.clear();
-			Vector3 normalized = Vector3::Normalize(veinVectors[vein_group_index]);
+			int point_count = 1;
 			EVeinType eVeinType2 = veinVectorTypes[vein_group_index];
 			int vein_point_type = (int)eVeinType2;
-			const Quaternion quaternion = Quaternion::FromUpRotation(normalized);
-			Vector3 vector = quaternion * Vector3::right();
-			Vector3 vector2 = quaternion * Vector3::forward();
-			tmp_vecs.push_back(Vector2::zero());
+			const bool needs_height = planet.waterItemId != 0;
+			tmp_vecs[0] = Vector2::zero();
 			int vein_point_num = Mathf.RoundToInt(array2[vein_point_type] * (float)dotNet35Random2.Next(20,25));
 			if(eVeinType2 == EVeinType::Oil)
 				vein_point_num = 1;
@@ -3719,10 +3774,10 @@ public:
 			int try_num_2 = 0;
 			while(try_num_2++ < 20)
 			{
-				int count = tmp_vecs.size();
+				int count = point_count;
 				for(int vein_point_index = 0; vein_point_index < count; vein_point_index++)
 				{
-					if(tmp_vecs.size() >= vein_point_num)
+					if(point_count >= vein_point_num)
 						break;
 					if(tmp_vecs[vein_point_index].sqrMagnitude() > 36.0f)
 						continue;
@@ -3732,7 +3787,7 @@ public:
 					vector3.Normalize();
 					Vector2 new_vein_point_pos = tmp_vecs[vein_point_index] + vector3;
 					bool flag4 = false;
-					for(int num24 = 0; num24 < tmp_vecs.size(); num24++)
+					for(int num24 = 0; num24 < point_count; num24++)
 					{
 						if((tmp_vecs[num24] - new_vein_point_pos).sqrMagnitude() < 0.85f)
 						{
@@ -3741,23 +3796,27 @@ public:
 						}
 					}
 					if(!flag4)
-						tmp_vecs.push_back(new_vein_point_pos);
+						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
-				if(tmp_vecs.size() >= vein_point_num)
+				if(point_count >= vein_point_num)
 					break;
 			}
-			float num25 = num8;
-			if(eVeinType2 == EVeinType::Oil)
-				num25 = Mathf.Pow(num8,0.5f);
+			const float num25 = eVeinType2 == EVeinType::Oil ? oil_resource_scale : num8;
 			int num26 = Mathf.RoundToInt(static_cast<float>(static_cast<double>(num20) * 100000.0 * static_cast<double>(num25)));
 			if(num26 < 20)
 				num26 = 20;
 			int num27 = ((num26 < 16000) ? Mathf.FloorToInt((float)num26 * 0.9375f) : 15000);
 			int minValue = num26 - num27;
 			int maxValue = num26 + num27 + 1;
-			for(int vein_point_index = 0; vein_point_index < tmp_vecs.size(); vein_point_index++)
-			{
-				Vector3 vector5 = (vector * tmp_vecs[vein_point_index].x + vector2 * tmp_vecs[vein_point_index].y) * num;
+			Vector3 normalized, right, forward;
+			if(needs_height) {
+				normalized = Vector3::Normalize(veinVectors[vein_group_index]);
+				const Quaternion rotation = Quaternion::FromUpRotation(normalized);
+				right = rotation * Vector3::right();
+				forward = rotation * Vector3::forward();
+			}
+			for(int point_index = 0;point_index < point_count;++point_index) {
+				const Vector2& point = tmp_vecs[point_index];
 				int vein_amount = Mathf.RoundToInt((float)dotNet35Random2.Next(minValue,maxValue) * 1.1f);
 				if(eVeinType2 != EVeinType::Oil)
 					vein_amount = Mathf.RoundToInt((float)vein_amount * star.galaxy->resource_multiplier);
@@ -3772,24 +3831,19 @@ public:
 					vein_amount = 1;
 				if(star.galaxy->resource_multiplier >= 100.0f && eVeinType2 != EVeinType::Oil)
 					vein_amount = 1000000000;
-				//dotNet35Random2.Next();
-				Vector3 vein_pos = normalized + vector5;
-				if(eVeinType2 == EVeinType::Oil) vein_pos = SnapOilPosition(vein_pos);
-				//TODO: 这里对油井坐标未变换！（先不管，目前不变换也是准的）
-				//if(vein.type == EVeinType::Oil)
-				//{
-				//	vein.pos = planet.aux.RawSnap(vein.pos);
-				//}
-				float num29 = QueryHeight(vein_pos);
-				if(planet.waterItemId == 0 || num29 >= NORMAL_PLANET_RADIUS)
-				{
-					planet.veins_point[vein_point_type-1]++;
-					planet.veins_amount[vein_point_type-1] += vein_amount;
+				if(needs_height) {
+					const Vector3 offset = (right * point.x + forward * point.y) * num;
+					Vector3 position = normalized + offset;
+					if(eVeinType2 == EVeinType::Oil)
+						position = SnapOilPosition(position);
+					if(!(QueryHeight(position) >= NORMAL_PLANET_RADIUS))
+						continue;
 				}
+				planet.veins_point[vein_point_type-1]++;
+				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}
 		}
 		//cout << "星球" << planet.id << "矿脉生成完成" << endl;
-		tmp_vecs.clear();
 	};
 };
 
@@ -3873,8 +3927,9 @@ public:
 		double num12 = (double)vertices[index].y * 2.5 * modY;
 		double num13 = vertices[index].z;
 		double num14 = simplexNoise2.Noise3DFBM(num11 * num,num12 * num,num13 * num,3,0.4) * 0.2;
-		double num9 = simplexNoise.RidgedNoise(num11 * num,num12 * num - num14,num13 * num,6,0.7,2.0,0.8);
-		double num10 = simplexNoise.Noise3DFBM(num11 * num,num12 * num - num14,num13 * num,6,0.6,2.0,0.7);
+		// 两层地形使用同一组噪声采样，各自按原有振幅累计。
+		double num9,num10;
+		simplexNoise.RidgedAndFBM3D(num11 * num,num12 * num - num14,num13 * num,6,2.0,0.7,0.8,0.6,0.7,num9,num10);
 		num10 *= num9 + num10;
 		num10 = num2 + num3 * num10 * num9;
 		double x = num10 + 0.5;
@@ -3901,8 +3956,8 @@ public:
 		__m128d fz = _mm_mul_pd(z,_mm_set1_pd(num));
 		__m128d warp = _mm_mul_pd(simplexNoise2.Noise3DFBM_batch2(fx,fy,fz,3,0.4),_mm_set1_pd(0.2));
 		fy = _mm_sub_pd(fy,warp);
-		__m128d ridge = simplexNoise.RidgedNoise_batch2(fx,fy,fz,6,0.7,2.0,0.8);
-		__m128d terrain = simplexNoise.Noise3DFBM_batch2(fx,fy,fz,6,0.6,2.0,0.7);
+		__m128d ridge,terrain;
+		simplexNoise.RidgedAndFBM3D_batch2(fx,fy,fz,6,2.0,0.7,0.8,0.6,0.7,ridge,terrain);
 		terrain = _mm_mul_pd(terrain,_mm_add_pd(ridge,terrain));
 		terrain = _mm_add_pd(_mm_set1_pd(num2),_mm_mul_pd(_mm_mul_pd(_mm_set1_pd(num3),terrain),ridge));
 		terrain = Remap_batch2(-8.0,8.0,0.0,1.0,_mm_add_pd(terrain,_mm_set1_pd(0.5)));
@@ -3932,8 +3987,8 @@ public:
 		__m256d fz = _mm256_mul_pd(z,_mm256_set1_pd(num));
 		__m256d warp = _mm256_mul_pd(simplexNoise2.Noise3DFBM_batch4(fx,fy,fz,3,0.4),_mm256_set1_pd(0.2));
 		fy = _mm256_sub_pd(fy,warp);
-		__m256d ridge = simplexNoise.RidgedNoise_batch4(fx,fy,fz,6,0.7,2.0,0.8);
-		__m256d terrain = simplexNoise.Noise3DFBM_batch4(fx,fy,fz,6,0.6,2.0,0.7);
+		__m256d ridge,terrain;
+		simplexNoise.RidgedAndFBM3D_batch4(fx,fy,fz,6,2.0,0.7,0.8,0.6,0.7,ridge,terrain);
 		terrain = _mm256_mul_pd(terrain,_mm256_add_pd(ridge,terrain));
 		terrain = _mm256_add_pd(_mm256_set1_pd(num2),_mm256_mul_pd(_mm256_mul_pd(_mm256_set1_pd(num3),terrain),ridge));
 		terrain = Remap_batch4(-8.0,8.0,0.0,1.0,_mm256_add_pd(terrain,_mm256_set1_pd(0.5)));
@@ -3959,8 +4014,8 @@ public:
 		DotNet35Random dotNet35Random = DotNet35Random(planet.seed);
 		int num4 = dotNet35Random.Next();
 		int num5 = dotNet35Random.Next();
-		simplexNoise = SimplexNoise(num4);
-		simplexNoise2 = SimplexNoise(num5);
+		simplexNoise.Init(num4);
+		simplexNoise2.Init(num5);
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -4161,9 +4216,9 @@ public:
 				num8 = Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::vector<Vector3> veinVectors(512);
-		std::vector<EVeinType> veinVectorTypes(512,EVeinType::None_vein);
-		std::vector<Vector2> tmp_vecs;
+		std::array<Vector3,vein_group_capacity> veinVectors;
+		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
+		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount = 0;
 		Vector3 birthPoint;
 		if(flag) {
@@ -4201,26 +4256,16 @@ public:
 					if(eVeinType != EVeinType::Oil)
 						target_pos += birthPoint;
 					target_pos.Normalize();
+					const float min_distance_squared = num * num * (eVeinType == EVeinType::Oil ? 100.0f : 196.0f);
+					if(vein_group_too_close(veinVectors,veinVectorCount,target_pos,min_distance_squared))
+						continue;
 					float target_height = QueryHeight(target_pos);
 					if(target_height < NORMAL_PLANET_RADIUS
 						|| (eVeinType == EVeinType::Oil && target_height < NORMAL_PLANET_RADIUS + 0.5f)
 						|| (eVeinType == EVeinType::Fireice && static_cast<double>(target_height) < static_cast<double>(NORMAL_PLANET_RADIUS) + static_cast<double>(1.2f)))
 						continue;
-					bool flag3 = false;
-					float num15 = ((eVeinType == EVeinType::Oil) ? 100.0f : 196.0f);
-					for(int num16 = 0; num16 < veinVectorCount; num16++)
-					{
-						if((veinVectors[num16] - target_pos).sqrMagnitude() < num * num * num15)
-						{
-							flag3 = true;
-							break;
-						}
-					}
-					if(!flag3)
-					{
-						flag2 = true;
-						break;
-					}
+					flag2 = true;
+					break;
 				}
 				if(flag2)
 				{
@@ -4232,16 +4277,14 @@ public:
 				}
 			}
 		}
+		const float oil_resource_scale = Mathf.Pow(num8,0.5f);
 		for(int vein_group_index = 0; vein_group_index < veinVectorCount; vein_group_index++)
 		{
-			tmp_vecs.clear();
-			Vector3 normalized = Vector3::Normalize(veinVectors[vein_group_index]);
+			int point_count = 1;
 			EVeinType eVeinType2 = veinVectorTypes[vein_group_index];
 			int vein_point_type = (int)eVeinType2;
-			const Quaternion quaternion = Quaternion::FromUpRotation(normalized);
-			Vector3 vector = quaternion * Vector3::right();
-			Vector3 vector2 = quaternion * Vector3::forward();
-			tmp_vecs.push_back(Vector2::zero());
+			const bool needs_height = planet.waterItemId != 0;
+			tmp_vecs[0] = Vector2::zero();
 			int vein_point_num = Mathf.RoundToInt(array2[vein_point_type] * (float)dotNet35Random2.Next(20,25));
 			if(eVeinType2 == EVeinType::Oil)
 				vein_point_num = 1;
@@ -4254,10 +4297,10 @@ public:
 			int try_num_2 = 0;
 			while(try_num_2++ < 20)
 			{
-				int count = tmp_vecs.size();
+				int count = point_count;
 				for(int vein_point_index = 0; vein_point_index < count; vein_point_index++)
 				{
-					if(tmp_vecs.size() >= vein_point_num)
+					if(point_count >= vein_point_num)
 						break;
 					if(tmp_vecs[vein_point_index].sqrMagnitude() > 36.0f)
 						continue;
@@ -4267,7 +4310,7 @@ public:
 					vector3.Normalize();
 					Vector2 new_vein_point_pos = tmp_vecs[vein_point_index] + vector3;
 					bool flag4 = false;
-					for(int num24 = 0; num24 < tmp_vecs.size(); num24++)
+					for(int num24 = 0; num24 < point_count; num24++)
 					{
 						if((tmp_vecs[num24] - new_vein_point_pos).sqrMagnitude() < 0.85f)
 						{
@@ -4276,23 +4319,27 @@ public:
 						}
 					}
 					if(!flag4)
-						tmp_vecs.push_back(new_vein_point_pos);
+						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
-				if(tmp_vecs.size() >= vein_point_num)
+				if(point_count >= vein_point_num)
 					break;
 			}
-			float num25 = num8;
-			if(eVeinType2 == EVeinType::Oil)
-				num25 = Mathf.Pow(num8,0.5f);
+			const float num25 = eVeinType2 == EVeinType::Oil ? oil_resource_scale : num8;
 			int num26 = Mathf.RoundToInt(static_cast<float>(static_cast<double>(num20) * 100000.0 * static_cast<double>(num25)));
 			if(num26 < 20)
 				num26 = 20;
 			int num27 = ((num26 < 16000) ? Mathf.FloorToInt((float)num26 * 0.9375f) : 15000);
 			int minValue = num26 - num27;
 			int maxValue = num26 + num27 + 1;
-			for(int vein_point_index = 0; vein_point_index < tmp_vecs.size(); vein_point_index++)
-			{
-				Vector3 vector5 = (vector * tmp_vecs[vein_point_index].x + vector2 * tmp_vecs[vein_point_index].y) * num;
+			Vector3 normalized, right, forward;
+			if(needs_height) {
+				normalized = Vector3::Normalize(veinVectors[vein_group_index]);
+				const Quaternion rotation = Quaternion::FromUpRotation(normalized);
+				right = rotation * Vector3::right();
+				forward = rotation * Vector3::forward();
+			}
+			for(int point_index = 0;point_index < point_count;++point_index) {
+				const Vector2& point = tmp_vecs[point_index];
 				int vein_amount = Mathf.RoundToInt((float)dotNet35Random2.Next(minValue,maxValue) * 1.1f);
 				if(eVeinType2 != EVeinType::Oil)
 					vein_amount = Mathf.RoundToInt((float)vein_amount * star.galaxy->resource_multiplier);
@@ -4307,24 +4354,19 @@ public:
 					vein_amount = 1;
 				if(star.galaxy->resource_multiplier >= 100.0f && eVeinType2 != EVeinType::Oil)
 					vein_amount = 1000000000;
-				//dotNet35Random2.Next();
-				Vector3 vein_pos = normalized + vector5;
-				if(eVeinType2 == EVeinType::Oil) vein_pos = SnapOilPosition(vein_pos);
-				//TODO: 这里对油井坐标未变换！（先不管，目前不变换也是准的）
-				//if(vein.type == EVeinType::Oil)
-				//{
-				//	vein.pos = planet.aux.RawSnap(vein.pos);
-				//}
-				float num29 = QueryHeight(vein_pos);
-				if(planet.waterItemId == 0 || num29 >= NORMAL_PLANET_RADIUS)
-				{
-					planet.veins_point[vein_point_type-1]++;
-					planet.veins_amount[vein_point_type-1] += vein_amount;
+				if(needs_height) {
+					const Vector3 offset = (right * point.x + forward * point.y) * num;
+					Vector3 position = normalized + offset;
+					if(eVeinType2 == EVeinType::Oil)
+						position = SnapOilPosition(position);
+					if(!(QueryHeight(position) >= NORMAL_PLANET_RADIUS))
+						continue;
 				}
+				planet.veins_point[vein_point_type-1]++;
+				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}
 		}
 		//cout << "星球" << planet.id << "矿脉生成完成" << endl;
-		tmp_vecs.clear();
 	};
 };
 
@@ -4435,7 +4477,7 @@ public:
 		num = 0.007 * modX;
 		num2 = 0.007 * modX;
 		num3 = 0.007 * modX;
-		simplexNoise = SimplexNoise(DotNet35Random(planet.seed).Next());
+		simplexNoise.Init(DotNet35Random(planet.seed).Next());
 		heightData.assign(VERTICES_DATALENGTH,0);
 	}
 
@@ -4636,9 +4678,9 @@ public:
 				num8 = Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::vector<Vector3> veinVectors(512);
-		std::vector<EVeinType> veinVectorTypes(512,EVeinType::None_vein);
-		std::vector<Vector2> tmp_vecs;
+		std::array<Vector3,vein_group_capacity> veinVectors;
+		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
+		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount = 0;
 		Vector3 birthPoint;
 		if(flag) {
@@ -4676,26 +4718,16 @@ public:
 					if(eVeinType != EVeinType::Oil)
 						target_pos += birthPoint;
 					target_pos.Normalize();
+					const float min_distance_squared = num * num * (eVeinType == EVeinType::Oil ? 100.0f : 196.0f);
+					if(vein_group_too_close(veinVectors,veinVectorCount,target_pos,min_distance_squared))
+						continue;
 					float target_height = QueryHeight(target_pos);
 					if(target_height < NORMAL_PLANET_RADIUS
 						|| (eVeinType == EVeinType::Oil && target_height < NORMAL_PLANET_RADIUS + 0.5f)
 						|| ((int)eVeinType <= 4 && target_height > NORMAL_PLANET_RADIUS + 0.7f))
 						continue;
-					bool flag3 = false;
-					float num15 = ((eVeinType == EVeinType::Oil) ? 100.0f : 196.0f);
-					for(int num16 = 0; num16 < veinVectorCount; num16++)
-					{
-						if((veinVectors[num16] - target_pos).sqrMagnitude() < num * num * num15)
-						{
-							flag3 = true;
-							break;
-						}
-					}
-					if(!flag3)
-					{
-						flag2 = true;
-						break;
-					}
+					flag2 = true;
+					break;
 				}
 				if(flag2)
 				{
@@ -4707,16 +4739,14 @@ public:
 				}
 			}
 		}
+		const float oil_resource_scale = Mathf.Pow(num8,0.5f);
 		for(int vein_group_index = 0; vein_group_index < veinVectorCount; vein_group_index++)
 		{
-			tmp_vecs.clear();
-			Vector3 normalized = Vector3::Normalize(veinVectors[vein_group_index]);
+			int point_count = 1;
 			EVeinType eVeinType2 = veinVectorTypes[vein_group_index];
 			int vein_point_type = (int)eVeinType2;
-			const Quaternion quaternion = Quaternion::FromUpRotation(normalized);
-			Vector3 vector = quaternion * Vector3::right();
-			Vector3 vector2 = quaternion * Vector3::forward();
-			tmp_vecs.push_back(Vector2::zero());
+			const bool needs_height = planet.waterItemId != 0;
+			tmp_vecs[0] = Vector2::zero();
 			int vein_point_num = Mathf.RoundToInt(array2[vein_point_type] * (float)dotNet35Random2.Next(20,25));
 			if(eVeinType2 == EVeinType::Oil)
 				vein_point_num = 1;
@@ -4729,10 +4759,10 @@ public:
 			int try_num_2 = 0;
 			while(try_num_2++ < 20)
 			{
-				int count = tmp_vecs.size();
+				int count = point_count;
 				for(int vein_point_index = 0; vein_point_index < count; vein_point_index++)
 				{
-					if(tmp_vecs.size() >= vein_point_num)
+					if(point_count >= vein_point_num)
 						break;
 					if(tmp_vecs[vein_point_index].sqrMagnitude() > 36.0f)
 						continue;
@@ -4742,7 +4772,7 @@ public:
 					vector3.Normalize();
 					Vector2 new_vein_point_pos = tmp_vecs[vein_point_index] + vector3;
 					bool flag4 = false;
-					for(int num24 = 0; num24 < tmp_vecs.size(); num24++)
+					for(int num24 = 0; num24 < point_count; num24++)
 					{
 						if((tmp_vecs[num24] - new_vein_point_pos).sqrMagnitude() < 0.85f)
 						{
@@ -4751,23 +4781,27 @@ public:
 						}
 					}
 					if(!flag4)
-						tmp_vecs.push_back(new_vein_point_pos);
+						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
-				if(tmp_vecs.size() >= vein_point_num)
+				if(point_count >= vein_point_num)
 					break;
 			}
-			float num25 = num8;
-			if(eVeinType2 == EVeinType::Oil)
-				num25 = Mathf.Pow(num8,0.5f);
+			const float num25 = eVeinType2 == EVeinType::Oil ? oil_resource_scale : num8;
 			int num26 = Mathf.RoundToInt(static_cast<float>(static_cast<double>(num20) * 100000.0 * static_cast<double>(num25)));
 			if(num26 < 20)
 				num26 = 20;
 			int num27 = ((num26 < 16000) ? Mathf.FloorToInt((float)num26 * 0.9375f) : 15000);
 			int minValue = num26 - num27;
 			int maxValue = num26 + num27 + 1;
-			for(int vein_point_index = 0; vein_point_index < tmp_vecs.size(); vein_point_index++)
-			{
-				Vector3 vector5 = (vector * tmp_vecs[vein_point_index].x + vector2 * tmp_vecs[vein_point_index].y) * num;
+			Vector3 normalized, right, forward;
+			if(needs_height) {
+				normalized = Vector3::Normalize(veinVectors[vein_group_index]);
+				const Quaternion rotation = Quaternion::FromUpRotation(normalized);
+				right = rotation * Vector3::right();
+				forward = rotation * Vector3::forward();
+			}
+			for(int point_index = 0;point_index < point_count;++point_index) {
+				const Vector2& point = tmp_vecs[point_index];
 				int vein_amount = Mathf.RoundToInt((float)dotNet35Random2.Next(minValue,maxValue) * 1.1f);
 				if(eVeinType2 != EVeinType::Oil)
 					vein_amount = Mathf.RoundToInt((float)vein_amount * star.galaxy->resource_multiplier);
@@ -4782,24 +4816,19 @@ public:
 					vein_amount = 1;
 				if(star.galaxy->resource_multiplier >= 100.0f && eVeinType2 != EVeinType::Oil)
 					vein_amount = 1000000000;
-				//dotNet35Random2.Next();
-				Vector3 vein_pos = normalized + vector5;
-				if(eVeinType2 == EVeinType::Oil) vein_pos = SnapOilPosition(vein_pos);
-				//TODO: 这里对油井坐标未变换！（先不管，目前不变换也是准的）
-				//if(vein.type == EVeinType::Oil)
-				//{
-				//	vein.pos = planet.aux.RawSnap(vein.pos);
-				//}
-				float num29 = QueryHeight(vein_pos);
-				if(planet.waterItemId == 0 || num29 >= NORMAL_PLANET_RADIUS)
-				{
-					planet.veins_point[vein_point_type-1]++;
-					planet.veins_amount[vein_point_type-1] += vein_amount;
+				if(needs_height) {
+					const Vector3 offset = (right * point.x + forward * point.y) * num;
+					Vector3 position = normalized + offset;
+					if(eVeinType2 == EVeinType::Oil)
+						position = SnapOilPosition(position);
+					if(!(QueryHeight(position) >= NORMAL_PLANET_RADIUS))
+						continue;
 				}
+				planet.veins_point[vein_point_type-1]++;
+				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}
 		}
 		//cout << "星球" << planet.id << "矿脉生成完成" << endl;
-		tmp_vecs.clear();
 	};
 };
 

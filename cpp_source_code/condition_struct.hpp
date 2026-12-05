@@ -65,7 +65,9 @@ struct PlanetCondition {
 	std::uint8_t dsp_level = 0;
 	std::uint8_t singularity = 0;
 	std::uint8_t level = 0; //1-3
-	std::uint8_t base_num = 0;
+	bool need_base = false; // 本条件的基地区间是否限制数量。
+	std::uint8_t min_base_num = 0;
+	std::uint8_t max_base_num = 255;
 	// 直属恒星行星列表的零基下标范围 [start_index,end_index)。
 	std::uint8_t start_index = 0;
 	std::uint8_t end_index = 255;
@@ -78,8 +80,12 @@ struct StarCondition {
 	float distance = 1000.0f; // 距出生恒星的 LY 上限。
 	float dyson_lumino = 0.0f; // 光度下限。
 	std::uint16_t need_veins = 0;
-	std::uint8_t nest_num = 0;
-	std::uint8_t base_num = 0;
+	bool need_nest = false;
+	std::uint8_t min_nest_num = 0;
+	std::uint8_t max_nest_num = 255;
+	bool need_base = false;
+	std::uint8_t min_base_num = 0;
+	std::uint8_t max_base_num = 255;
 	std::uint32_t type = 0xFFFFFFFF;
 	std::uint16_t satisfy_num = 1;
 	bool need_veins_amount = false;
@@ -136,9 +142,7 @@ public:
 private:
 	ConditionRef add_galaxy_mineral_condition(const GalaxyMineralCondition& condition);
 	ConditionRef add_galaxy_mineral_condition(const py::dict& condition);
-	ConditionRef add_star_condition(const StarCondition& condition);
 	ConditionRef add_star_condition(const py::dict& condition);
-	ConditionRef add_planet_condition(const PlanetCondition& condition);
 	ConditionRef add_planet_condition(const py::dict& condition);
 	ConditionRef add_bond_condition(const BondCondition& condition);
 	ConditionRef add_bond_condition(const py::dict& condition);

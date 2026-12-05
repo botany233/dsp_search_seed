@@ -1,6 +1,6 @@
 from PySide6.QtCore import QThread, QMutex
 from ..Messenger import SearchMessages
-from CApi import SeedManager, change_condition_legal, resource_rate_c, CheckPreciseManager, CheckBatchManager
+from CApi import SeedManager, SeedStruct, change_condition_legal, resource_rate_c, CheckPreciseManager, CheckBatchManager
 from multiprocessing import cpu_count
 from time import perf_counter, sleep
 from datetime import datetime
@@ -82,8 +82,10 @@ class SearchThread(QThread):
         SearchMessages.new_find_seed.emit(0, -1, -1)
         SearchMessages.search_progress_info.emit(0, task_num, time_record.get_time())
 
+        # 种子 ID 和恒星数量由导入列表提供。
+        seed = SeedStruct(0, 0, resource_index)
         check_precise_manager = CheckPreciseManager(
-            self.seed_manager, resource_index, galaxy_condition, quick, min(max_thread, cpu_count())
+            self.seed_manager, seed, galaxy_condition, quick, min(max_thread, cpu_count())
         )
         check_precise_manager.run()
 
@@ -139,8 +141,9 @@ class SearchThread(QThread):
         SearchMessages.new_find_seed.emit(0, -1, -1)
         SearchMessages.search_progress_info.emit(0, task_num, time_record.get_time())
 
+        seed = SeedStruct(seeds[0], star_nums[0], resource_index)
         check_batch_manager = CheckBatchManager(
-            seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, resource_index,
+            seeds[0], seeds[1]+1, star_nums[0], star_nums[1]+1, seed,
             galaxy_condition, quick, min(max_thread, cpu_count())
         )
         check_batch_manager.run()

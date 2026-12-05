@@ -188,8 +188,12 @@ ConditionRef ConditionManager::add_star_condition(const py::dict& condition) {
 		throw std::invalid_argument("恒星条件的 satisfy_num 不能为 0");
 	new_condition.distance = condition["distance"].cast<float>();
 	new_condition.dyson_lumino = condition["dyson_lumino"].cast<float>();
-	new_condition.base_num = condition["base_num"].cast<std::uint8_t>();
-	new_condition.nest_num = condition["nest_num"].cast<std::uint8_t>();
+	new_condition.min_base_num = condition["min_base_num"].cast<std::uint8_t>();
+	new_condition.max_base_num = condition["max_base_num"].cast<std::uint8_t>();
+	new_condition.need_base = new_condition.min_base_num > 0 || new_condition.max_base_num < 255;
+	new_condition.min_nest_num = condition["min_nest_num"].cast<std::uint8_t>();
+	new_condition.max_nest_num = condition["max_nest_num"].cast<std::uint8_t>();
+	new_condition.need_nest = new_condition.min_nest_num > 0 || new_condition.max_nest_num < 255;
 	new_condition.type = condition["type"].cast<std::uint32_t>();
 	new_condition.start_index = condition["start_index"].cast<std::uint8_t>();
 	new_condition.end_index = condition["end_index"].cast<std::uint8_t>();
@@ -200,21 +204,15 @@ ConditionRef ConditionManager::add_star_condition(const py::dict& condition) {
 	for(auto child : condition["planets"].cast<py::list>())
 		children.push_back(add_planet_condition(child.cast<py::dict>()));
 	new_condition.planets = add_references(*this, children);
-	new_condition.level = 1;
-	if(new_condition.base_num > 0)
-		new_condition.level = 2;
+	new_condition.level = new_condition.need_base ? 2 : 1;
 	for(std::size_t i = 0;i < new_condition.veins_point.size();++i) {
 		if(new_condition.veins_point[i] != 0 || new_condition.veins_amount[i] != 0)
 			new_condition.level = 3;
 	}
 	for(const ConditionRef& planet_ref : children)
 		new_condition.level = std::max(new_condition.level,get_ref_level(*this,planet_ref));
-	return add_star_condition(new_condition);
-}
-
-ConditionRef ConditionManager::add_star_condition(const StarCondition& condition) {
-	need_combat |= condition.base_num > 0 || condition.nest_num > 0;
-	return append_condition(stars,ConditionType::Star,condition);
+	need_combat |= new_condition.need_base || new_condition.need_nest;
+	return append_condition(stars,ConditionType::Star,new_condition);
 }
 
 ConditionRef ConditionManager::add_planet_condition(const py::dict& condition) {
@@ -229,7 +227,9 @@ ConditionRef ConditionManager::add_planet_condition(const py::dict& condition) {
 	new_condition.type &= liquid_masks[liquid];
 	new_condition.dsp_level = condition["dsp_level"].cast<std::uint8_t>();
 	new_condition.singularity = condition["singularity"].cast<std::uint8_t>();
-	new_condition.base_num = condition["base_num"].cast<std::uint8_t>();
+	new_condition.min_base_num = condition["min_base_num"].cast<std::uint8_t>();
+	new_condition.max_base_num = condition["max_base_num"].cast<std::uint8_t>();
+	new_condition.need_base = new_condition.min_base_num > 0 || new_condition.max_base_num < 255;
 	new_condition.start_index = condition["start_index"].cast<std::uint8_t>();
 	new_condition.end_index = condition["end_index"].cast<std::uint8_t>();
 	new_condition.veins_point = condition["veins_point"].cast<std::array<std::uint16_t,14>>();
@@ -248,12 +248,8 @@ ConditionRef ConditionManager::add_planet_condition(const py::dict& condition) {
 	}
 	for(const ConditionRef& moon_ref : children)
 		new_condition.level = std::max(new_condition.level,get_ref_level(*this,moon_ref));
-	return add_planet_condition(new_condition);
-}
-
-ConditionRef ConditionManager::add_planet_condition(const PlanetCondition& condition) {
-	need_combat |= condition.base_num > 0;
-	return append_condition(planets,ConditionType::Planet,condition);
+	need_combat |= new_condition.need_base;
+	return append_condition(planets,ConditionType::Planet,new_condition);
 }
 
 ConditionRef ConditionManager::add_bond_condition(const py::dict& condition) {

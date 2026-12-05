@@ -71,9 +71,9 @@ static bool check_planet_level(PlanetClassSimple& planet,const PlanetCondition& 
 		if((planet.vein_mask & condition.need_veins) != condition.need_veins)
 			return false;
 	}
-	if(condition.base_num) {
+	if(condition.need_base) {
 		planet.star->ensure_bases();
-		if(planet.base_num < condition.base_num)
+		if(condition.min_base_num < planet.base_num || planet.base_num > condition.max_base_num)
 			return false;
 	}
 	// 先检查卫星，避免为已经不满足结构条件的母星生成地形。
@@ -140,9 +140,9 @@ static bool check_star_level(StarClassSimple& star,const StarCondition& sc,const
 		star.galaxy->ensure_star_position();
 	if(sc.distance < star.distance)
 		return false;
-	if(sc.nest_num) {
+	if(sc.need_nest) {
 		star.ensure_nest();
-		if(star.nest_num < sc.nest_num)
+		if(star.nest_num < sc.min_nest_num || star.nest_num > sc.max_nest_num)
 			return false;
 	}
 	if constexpr(Level >= 2) {
@@ -152,9 +152,9 @@ static bool check_star_level(StarClassSimple& star,const StarCondition& sc,const
 			if((star.vein_mask & sc.need_veins) != sc.need_veins)
 				return false;
 		}
-		if(sc.base_num) {
+		if(sc.need_base) {
 			star.ensure_bases();
-			if(star.base_num < sc.base_num)
+			if(star.base_num < sc.min_base_num || star.base_num > sc.max_base_num)
 				return false;
 		}
 		if(!check_star_planets(star,sc,manager,check_planet_level<Level>))

@@ -30,28 +30,6 @@ void do_init()
 	RandomTable::GenerateSphericNormal();
 };
 
-std::vector<std::string> check_batch_c(int start_seed,int end_seed,int start_star_num,int end_star_num,const SeedStruct& seed,
-	const ConditionManager& galaxy_condition,bool quick)
-{
-	std::vector<std::string> result;
-	SeedStruct task = seed;
-	task.is_combat_mode = task.is_combat_mode && galaxy_condition.need_combat;
-	WorkSpace workspace;
-	workspace.galaxy.max_position = start_seed < end_seed && end_star_num - start_star_num > 1 ?
-		static_cast<std::uint8_t>(end_star_num - 1) : 0;
-	for(int seed_id = start_seed;seed_id < end_seed;seed_id++)
-	{
-		for(int star_num = start_star_num;star_num<end_star_num;star_num++)
-		{
-			task.seed_id = seed_id;
-			task.star_num = static_cast<std::uint8_t>(star_num);
-			if(check_seed(task,galaxy_condition,quick,workspace))
-				result.push_back(std::to_string(seed_id) + "," + std::to_string(star_num));
-		}
-	}
-	return result;
-}
-
 PYBIND11_MODULE(search_seed,m) {
 	py::class_<SeedStructSimple>(m,"SeedStructSimple")
 		.def(py::init<int,int,uint8_t>(),py::arg("seed_id"),py::arg("star_num"),py::arg("resource_index"))
@@ -72,9 +50,6 @@ PYBIND11_MODULE(search_seed,m) {
 		.def_readonly("max_density_index",&SeedStruct::max_density_index)
 		.def_readonly("initial_growth_index",&SeedStruct::initial_growth_index)
 		.def_readonly("growth_speed_factor_index",&SeedStruct::growth_speed_factor_index);
-	py::class_<ConditionManager>(m,"ConditionManager")
-		.def(py::init<const py::dict&>(),py::arg("condition"))
-		.def(py::init<const std::string&>(),py::arg("condition_json"));
 	py::class_<PlanetData>(m,"PlanetData")
 		.def(py::init<>())
 		.def_readonly("star_index",&PlanetData::star_index)
@@ -172,8 +147,6 @@ PYBIND11_MODULE(search_seed,m) {
 	py::class_<CheckPreciseManager>(m,"CheckPreciseManager")
 		.def(py::init<SeedManager&,const SeedStruct&,const py::dict&,bool,int>(),
 			py::arg("seed_manager"),py::arg("seed"),py::arg("galaxy_condition"),py::arg("quick"),py::arg("max_thread"),py::keep_alive<1,2>())
-		.def(py::init<SeedManager&,const SeedStruct&,const ConditionManager&,bool,int>(),
-			py::arg("seed_manager"),py::arg("seed"),py::arg("galaxy_condition"),py::arg("quick"),py::arg("max_thread"),py::keep_alive<1,2>())
 		.def("run",&CheckPreciseManager::run)
 		.def("start_wait",&CheckPreciseManager::start_wait)
 		.def("end_wait",&CheckPreciseManager::end_wait)
@@ -186,9 +159,6 @@ PYBIND11_MODULE(search_seed,m) {
 		.def("get_results",&CheckPreciseManager::get_results);
 	py::class_<CheckBatchManager>(m,"CheckBatchManager")
 		.def(py::init<int,int,int,int,const SeedStruct&,const py::dict&,bool,int>(),
-			py::arg("start_seed"),py::arg("end_seed"),py::arg("start_star_num"),py::arg("end_star_num"),
-			py::arg("seed"),py::arg("galaxy_condition"),py::arg("quick"),py::arg("max_thread"))
-		.def(py::init<int,int,int,int,const SeedStruct&,const ConditionManager&,bool,int>(),
 			py::arg("start_seed"),py::arg("end_seed"),py::arg("start_star_num"),py::arg("end_star_num"),
 			py::arg("seed"),py::arg("galaxy_condition"),py::arg("quick"),py::arg("max_thread"))
 		.def("run", &CheckBatchManager::run)
@@ -215,17 +185,6 @@ PYBIND11_MODULE(search_seed,m) {
 	m.def("get_device_info_c",&OpenCLManager::get_devices_info);
 	m.def("set_gpu_max_worker_c",&OpenCLManager::set_max_worker,py::arg("max_worker"));
 	m.def("get_gpu_max_worker_c",&OpenCLManager::get_max_worker);
-	m.def("check_seed_c",[](SeedStruct seed,const ConditionManager& galaxy_condition,bool quick) {
-		seed.is_combat_mode = seed.is_combat_mode && galaxy_condition.need_combat;
-		return check_seed(seed,galaxy_condition,quick);
-	},py::arg("seed"),py::arg("galaxy_condition"),py::arg("quick"));
-	m.def("check_batch_c",&check_batch_c,py::arg("start_seed"),py::arg("end_seed"),py::arg("start_star_num"),
-		py::arg("end_star_num"),py::arg("seed"),py::arg("galaxy_condition"),py::arg("quick"));
-	m.def("check_batch_c",[](int start_seed,int end_seed,int start_star_num,int end_star_num,const SeedStruct& seed,
-		const py::dict& condition,bool quick) {
-		return check_batch_c(start_seed,end_seed,start_star_num,end_star_num,seed,ConditionManager(condition),quick);
-	},py::arg("start_seed"),py::arg("end_seed"),py::arg("start_star_num"),py::arg("end_star_num"),
-		py::arg("seed"),py::arg("galaxy_condition"),py::arg("quick"));
 	m.def("get_galaxy_data_c",&get_galaxy_data,py::arg("seed"),py::arg("quick"));
 	m.def("get_galaxy_data_fast_c",&get_galaxy_data_fast,py::arg("seed"),py::arg("quick"),py::arg("gen_planet_num")=-1,py::arg("vein_mask")=0x3FFF);
 }

@@ -20,14 +20,18 @@ public:
 		int num = 161803398 - std::abs(seed);
 		seedArray[55] = num;
 		int num2 = 1;
+		int slot = 0;
 		for(int i = 1; i < 55; i++)
 		{
-			int num3 = 21 * i % 55;
-			seedArray[num3] = num2;
-			num2 = num - num2;
-			if(num2 < 0)
-				num2 += 2147483647;
-			num = seedArray[num3];
+			slot += 21;
+			if(slot >= 55)
+				slot -= 55;
+			seedArray[slot] = num2;
+			int next_value = num - num2;
+			if(next_value < 0)
+				next_value += 2147483647;
+			num = num2;
+			num2 = next_value;
 		}
 		seedArray[0] = 0;
 
@@ -146,14 +150,18 @@ public:
 		int num = 161803398 - std::abs(seed);
 		seedArray[55] = num;
 		int num2 = 1;
+		int slot = 0;
 		for(int i = 1; i < 55; i++)
 		{
-			int num3 = 21 * i % 55;
-			seedArray[num3] = num2;
-			num2 = num - num2;
-			if(num2 < 0)
-				num2 += 2147483647;
-			num = seedArray[num3];
+			slot += 21;
+			if(slot >= 55)
+				slot -= 55;
+			seedArray[slot] = num2;
+			int next_value = num - num2;
+			if(next_value < 0)
+				next_value += 2147483647;
+			num = num2;
+			num2 = next_value;
 		}
 
 		for(int j = 1; j < 5; j++)
@@ -223,14 +231,18 @@ public:
 		int num = 161803398 - std::abs(seed);
 		seedArray[55] = num;
 		int num2 = 1;
+		int slot = 0;
 		for(int i = 1; i < 55; i++)
 		{
-			int num3 = 21 * i % 55;
-			seedArray[num3] = num2;
-			num2 = num - num2;
-			if(num2 < 0)
-				num2 += 2147483647;
-			num = seedArray[num3];
+			slot += 21;
+			if(slot >= 55)
+				slot -= 55;
+			seedArray[slot] = num2;
+			int next_value = num - num2;
+			if(next_value < 0)
+				next_value += 2147483647;
+			num = num2;
+			num2 = next_value;
 		}
 		seedArray[0] = 0;
 

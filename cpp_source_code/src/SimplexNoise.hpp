@@ -23,6 +23,7 @@ protected:
 	static constexpr double F3 = 1.0 / 3.0;
 	static constexpr double G3 = 1.0 / 6.0;
 
+public:
 	void Init(int seed) {
 		short p[256] = {0};
 		for(int i = 0; i < 256; i++)
@@ -37,13 +38,18 @@ protected:
 			p[j] = p[num];
 			p[num] = (short)num2;
 		}
-		for(int k = 0; k < 512; k++)
+		for(int k = 0; k < 256; k++)
 		{
-			perm[k] = p[k & 0xFF];
-			permMod12[k] = (short)(perm[k] % 12);
+			const int value = p[k];
+			const int gradient_index = value % 12;
+			perm[k] = value;
+			perm[k + 256] = value;
+			permMod12[k] = gradient_index;
+			permMod12[k + 256] = gradient_index;
 		}
 	};
 
+protected:
 	static int fastfloor(double x) {
 		return (int)std::floor(x);
 	}
@@ -107,15 +113,12 @@ public:
 		int jj = j & 0xFF;
 		int kk = k & 0xFF;
 
-		// Expose four independent hash chains to the out-of-order scheduler.
-		int hash0 = perm[kk];
-		int hash1 = perm[kk + k1];
-		int hash2 = perm[kk + k2];
-		int hash3 = perm[kk + 1];
-		hash0 = perm[jj + hash0];
-		hash1 = perm[jj + j1 + hash1];
-		hash2 = perm[jj + j2 + hash2];
-		hash3 = perm[jj + 1 + hash3];
+		// 四个角的 z 偏移只有 0 和 1，共用首级查表结果。
+		const int zHash[2] = {perm[kk],perm[kk + 1]};
+		const int hash0 = perm[jj + zHash[0]];
+		const int hash1 = perm[jj + j1 + zHash[k1]];
+		const int hash2 = perm[jj + j2 + zHash[k2]];
+		const int hash3 = perm[jj + 1 + zHash[1]];
 
 		__m128i gradientIndices32 = _mm_setr_epi32(
 			permMod12[ii + hash0],
@@ -334,7 +337,6 @@ public:
 		const __m128i zero = _mm_setzero_si128();
 		const __m128i iiPair = _mm_unpacklo_epi64(ii,ii);
 		const __m128i jjPair = _mm_unpacklo_epi64(jj,jj);
-		const __m128i kkPair = _mm_unpacklo_epi64(kk,kk);
 		const __m128i i01 = _mm_unpacklo_epi64(zero,i1);
 		const __m128i j01 = _mm_unpacklo_epi64(zero,j1);
 		const __m128i k01 = _mm_unpacklo_epi64(zero,k1);
@@ -342,8 +344,12 @@ public:
 		const __m128i j23 = _mm_unpacklo_epi64(j2,oneInt);
 		const __m128i k23 = _mm_unpacklo_epi64(k2,oneInt);
 
-		__m128i hash01 = _mm_i32gather_epi32(perm,_mm_add_epi32(kkPair,k01),4);
-		__m128i hash23 = _mm_i32gather_epi32(perm,_mm_add_epi32(kkPair,k23),4);
+		const __m128i kkNext = _mm_add_epi32(kk,oneInt);
+		const __m128i zHash = _mm_i32gather_epi32(perm,_mm_unpacklo_epi64(kk,kkNext),4);
+		const __m128i zHash0 = _mm_unpacklo_epi64(zHash,zHash);
+		const __m128i zHash1 = _mm_unpackhi_epi64(zHash,zHash);
+		__m128i hash01 = _mm_blendv_epi8(zHash0,zHash1,_mm_sub_epi32(zero,k01));
+		__m128i hash23 = _mm_blendv_epi8(zHash0,zHash1,_mm_sub_epi32(zero,k23));
 		hash01 = _mm_i32gather_epi32(perm,_mm_add_epi32(_mm_add_epi32(jjPair,j01),hash01),4);
 		hash23 = _mm_i32gather_epi32(perm,_mm_add_epi32(_mm_add_epi32(jjPair,j23),hash23),4);
 		const __m128i gradient01 = _mm_i32gather_epi32(permMod12,_mm_add_epi32(_mm_add_epi32(iiPair,i01),hash01),4);
@@ -469,11 +475,12 @@ public:
 		__m128i jj = _mm_and_si128(j,mask255);
 		__m128i kk = _mm_and_si128(k,mask255);
 
-		// Process the same hash stage for all four corners before advancing.
+		// 只对 z 和 z + 1 分别取表一次，再按角的偏移选择。
 		__m128i hash0 = _mm_i32gather_epi32(perm,kk,4);
-		__m128i hash1 = _mm_i32gather_epi32(perm,_mm_add_epi32(kk,k1),4);
-		__m128i hash2 = _mm_i32gather_epi32(perm,_mm_add_epi32(kk,k2),4);
 		__m128i hash3 = _mm_i32gather_epi32(perm,_mm_add_epi32(kk,oneInt),4);
+		const __m128i zero = _mm_setzero_si128();
+		__m128i hash1 = _mm_blendv_epi8(hash0,hash3,_mm_sub_epi32(zero,k1));
+		__m128i hash2 = _mm_blendv_epi8(hash0,hash3,_mm_sub_epi32(zero,k2));
 
 		hash0 = _mm_i32gather_epi32(perm,_mm_add_epi32(jj,hash0),4);
 		hash1 = _mm_i32gather_epi32(perm,_mm_add_epi32(_mm_add_epi32(jj,j1),hash1),4);
@@ -505,6 +512,85 @@ public:
 			_mm256_add_pd(_mm256_sub_pd(z0,one),half),gradient3));
 
 		return _mm256_mul_pd(result,_mm256_set1_pd(32.696434));
+	}
+
+	void RidgedAndFBM3D(double x,double y,double z,int octaves,double frequency,
+		double ridgeStep,double ridgeAmp,double fbmStep,double fbmAmp,double& ridge,double& fbm) const {
+		ridge = fbm = 0.0;
+		for(; octaves >= 2; octaves -= 2) {
+			const double x1 = x * frequency,y1 = y * frequency,z1 = z * frequency;
+			const __m128d samples = Noise_batch2(_mm_setr_pd(x,x1),_mm_setr_pd(y,y1),_mm_setr_pd(z,z1));
+			double values[2];
+			_mm_storeu_pd(values,samples);
+			for(double value : values) {
+				ridge += std::abs(value * ridgeAmp);
+				fbm += value * fbmAmp;
+				ridgeAmp *= ridgeStep;
+				fbmAmp *= fbmStep;
+			}
+			x = x1 * frequency;
+			y = y1 * frequency;
+			z = z1 * frequency;
+		}
+		if(octaves == 1) {
+			const double value = Noise(x,y,z);
+			ridge += std::abs(value * ridgeAmp);
+			fbm += value * fbmAmp;
+		}
+	}
+
+	void __vectorcall RidgedAndFBM3D_batch2(__m128d x,__m128d y,__m128d z,int octaves,double frequency,
+		double ridgeStep,double ridgeAmp,double fbmStep,double fbmAmp,__m128d& ridge,__m128d& fbm) const {
+		ridge = fbm = _mm_setzero_pd();
+		const __m128d frequencyStep = _mm_set1_pd(frequency);
+		const __m256d sign = _mm256_set1_pd(-0.0);
+		for(; octaves >= 2; octaves -= 2) {
+			const __m128d x1 = _mm_mul_pd(x,frequencyStep);
+			const __m128d y1 = _mm_mul_pd(y,frequencyStep);
+			const __m128d z1 = _mm_mul_pd(z,frequencyStep);
+			const __m256d samples = Noise_batch4(
+				_mm256_insertf128_pd(_mm256_castpd128_pd256(x),x1,1),
+				_mm256_insertf128_pd(_mm256_castpd128_pd256(y),y1,1),
+				_mm256_insertf128_pd(_mm256_castpd128_pd256(z),z1,1));
+			const double nextRidgeAmp = ridgeAmp * ridgeStep;
+			const double nextFbmAmp = fbmAmp * fbmStep;
+			const __m256d ridgeValues = _mm256_andnot_pd(sign,_mm256_mul_pd(samples,
+				_mm256_setr_pd(ridgeAmp,ridgeAmp,nextRidgeAmp,nextRidgeAmp)));
+			const __m256d fbmValues = _mm256_mul_pd(samples,_mm256_setr_pd(fbmAmp,fbmAmp,nextFbmAmp,nextFbmAmp));
+			ridge = _mm_add_pd(ridge,_mm256_castpd256_pd128(ridgeValues));
+			ridge = _mm_add_pd(ridge,_mm256_extractf128_pd(ridgeValues,1));
+			fbm = _mm_add_pd(fbm,_mm256_castpd256_pd128(fbmValues));
+			fbm = _mm_add_pd(fbm,_mm256_extractf128_pd(fbmValues,1));
+			ridgeAmp = nextRidgeAmp * ridgeStep;
+			fbmAmp = nextFbmAmp * fbmStep;
+			x = _mm_mul_pd(x1,frequencyStep);
+			y = _mm_mul_pd(y1,frequencyStep);
+			z = _mm_mul_pd(z1,frequencyStep);
+		}
+		if(octaves == 1) {
+			const __m128d sample = Noise_batch2(x,y,z);
+			const __m128d ridgeValue = _mm_mul_pd(sample,_mm_set1_pd(ridgeAmp));
+			ridge = _mm_add_pd(ridge,_mm_andnot_pd(_mm_set1_pd(-0.0),ridgeValue));
+			fbm = _mm_add_pd(fbm,_mm_mul_pd(sample,_mm_set1_pd(fbmAmp)));
+		}
+	}
+
+	void __vectorcall RidgedAndFBM3D_batch4(__m256d x,__m256d y,__m256d z,int octaves,double frequency,
+		double ridgeStep,double ridgeAmp,double fbmStep,double fbmAmp,__m256d& ridge,__m256d& fbm) const {
+		ridge = fbm = _mm256_setzero_pd();
+		const __m256d frequencyStep = _mm256_set1_pd(frequency);
+		const __m256d sign = _mm256_set1_pd(-0.0);
+		for(int octave = 0; octave < octaves; ++octave) {
+			const __m256d sample = Noise_batch4(x,y,z);
+			const __m256d ridgeValue = _mm256_mul_pd(sample,_mm256_set1_pd(ridgeAmp));
+			ridge = _mm256_add_pd(ridge,_mm256_andnot_pd(sign,ridgeValue));
+			fbm = _mm256_add_pd(fbm,_mm256_mul_pd(sample,_mm256_set1_pd(fbmAmp)));
+			ridgeAmp *= ridgeStep;
+			fbmAmp *= fbmStep;
+			x = _mm256_mul_pd(x,frequencyStep);
+			y = _mm256_mul_pd(y,frequencyStep);
+			z = _mm256_mul_pd(z,frequencyStep);
+		}
 	}
 
 	__m256d __vectorcall Noise3DFBM_batch4(const __m256d x,const __m256d y,const __m256d z,int nOctaves,double deltaAmp = 0.5,double deltaWLen = 2.0,double initialAmp = 0.5) const {
@@ -570,6 +656,7 @@ protected:
 		return g.x * x + g.y * y + g.z * z;
 	}
 
+public:
 	void Init(int seed) {
 		short p[256] = {0};
 		for(int i = 0; i < 256; i++)
@@ -584,13 +671,18 @@ protected:
 			p[j] = p[num];
 			p[num] = (short)num2;
 		}
-		for(int k = 0; k < 512; k++)
+		for(int k = 0; k < 256; k++)
 		{
-			perm[k] = p[k & 0xFF];
-			permMod12[k] = (short)(perm[k] % 12);
+			const int value = p[k];
+			const int gradient_index = value % 12;
+			perm[k] = value;
+			perm[k + 256] = value;
+			permMod12[k] = gradient_index;
+			permMod12[k + 256] = gradient_index;
 		}
 	};
 
+protected:
 	static int fastfloor(double x) {
 		return (int)std::floor(x);
 	}
@@ -644,10 +736,11 @@ public:
 		int num27 = num2 & 0xFF;
 		int num28 = num3 & 0xFF;
 		int num29 = num4 & 0xFF;
-		int num30 = permMod12[num27 + perm[num28 + perm[num29]]];
-		int num31 = permMod12[num27 + num12 + perm[num28 + num13 + perm[num29 + num14]]];
-		int num32 = permMod12[num27 + num15 + perm[num28 + num16 + perm[num29 + num17]]];
-		int num33 = permMod12[num27 + 1 + perm[num28 + 1 + perm[num29 + 1]]];
+		const int zHash[2] = {perm[num29],perm[num29 + 1]};
+		int num30 = permMod12[num27 + perm[num28 + zHash[0]]];
+		int num31 = permMod12[num27 + num12 + perm[num28 + num13 + zHash[num14]]];
+		int num32 = permMod12[num27 + num15 + perm[num28 + num16 + zHash[num17]]];
+		int num33 = permMod12[num27 + 1 + perm[num28 + 1 + zHash[1]]];
 
 		double num34 = 0.6 - num9 * num9 - num10 * num10 - num11 * num11;
 		double num35;
@@ -720,6 +813,21 @@ public:
 			z *= deltaWLen;
 		}
 		return num;
+	}
+
+	void RidgedAndFBM3D(double x,double y,double z,int octaves,double frequency,
+		double ridgeStep,double ridgeAmp,double fbmStep,double fbmAmp,double& ridge,double& fbm) const {
+		ridge = fbm = 0.0;
+		for(int octave = 0; octave < octaves; ++octave) {
+			const double sample = Noise(x,y,z);
+			ridge += std::abs(sample * ridgeAmp);
+			fbm += sample * fbmAmp;
+			ridgeAmp *= ridgeStep;
+			fbmAmp *= fbmStep;
+			x *= frequency;
+			y *= frequency;
+			z *= frequency;
+		}
 	}
 };
 #endif

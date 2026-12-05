@@ -44,20 +44,13 @@ void PlanetClassSimple::generate_theme() {
 		{
 			if(themeProto.Distribute == EThemeDistribute::Birth)
 				flag1 = true;
-		} else
+		} else if(themeProto.PlanetType == this->type &&
+			(themeProto.Distribute == EThemeDistribute::Default ||
+				(star->index != 0 && themeProto.Distribute == EThemeDistribute::Interstellar)))
 		{
-			bool flag2 = ((double)themeProto.Temperature * (double)temperatureBias >= -static_cast<double>(0.1f));
+			flag1 = ((double)themeProto.Temperature * (double)temperatureBias >= -static_cast<double>(0.1f));
 			if(((double)Mathf.Abs(themeProto.Temperature) < 0.5) && themeProto.PlanetType == EPlanetType::Desert)
-				flag2 = ((double)Mathf.Abs(temperatureBias) < (double)Mathf.Abs(themeProto.Temperature) + static_cast<double>(0.1f));
-			if((themeProto.PlanetType == this->type) && flag2)
-			{
-				if(star->index == 0)
-				{
-					if(themeProto.Distribute == EThemeDistribute::Default)
-						flag1 = true;
-				} else if(themeProto.Distribute == EThemeDistribute::Default || themeProto.Distribute == EThemeDistribute::Interstellar)
-					flag1 = true;
-			}
+				flag1 = ((double)Mathf.Abs(temperatureBias) < (double)Mathf.Abs(themeProto.Temperature) + static_cast<double>(0.1f));
 		}
 		if(flag1)
 		{
@@ -155,14 +148,6 @@ void PlanetClassSimple::generate_upper_points() {
 	veins_amount_percent.fill(0.0f);
 
 	const ThemeProto& themeProto = LDB.Select(this->theme);
-	DotNet35Random dotNet35Random1(this->seed);
-	dotNet35Random1.Next();
-	dotNet35Random1.Next();
-	dotNet35Random1.Next();
-	dotNet35Random1.Next();
-	dotNet35Random1.Next();
-	dotNet35Random1.Next();
-
 	for(int i = 0; i < themeProto.VeinSpot.size(); i++)
 		veins_group[i] = themeProto.VeinSpot[i];
 	for(int i = 0; i < themeProto.VeinCount.size(); i++)
@@ -170,91 +155,103 @@ void PlanetClassSimple::generate_upper_points() {
 	for(int i = 0; i < themeProto.VeinOpacity.size(); i++)
 		veins_amount_percent[i] = themeProto.VeinOpacity[i];
 
-	float p = 1.0f;
-	ESpectrType spectr = this->star->spectr;
-	switch(this->star->type)
-	{
-	case EStarType::MainSeqStar:
-	switch(spectr)
-	{
-	case ESpectrType::M:
-	p = 2.5f;
-	break;
-	case ESpectrType::K:
-	p = 1.0f;
-	break;
-	case ESpectrType::G:
-	p = 0.7f;
-	break;
-	case ESpectrType::F:
-	p = 0.6f;
-	break;
-	case ESpectrType::A:
-	p = 1.0f;
-	break;
-	case ESpectrType::B:
-	p = 0.4f;
-	break;
-	case ESpectrType::O:
-	p = 1.6f;
-	break;
-	}
-	break;
-	case EStarType::GiantStar:
-	p = 2.5f;
-	break;
-	case EStarType::WhiteDwarf:
-	p = 3.5f;
-	++veins_group[8];
-	++veins_group[8];
-	for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.449999988079071; ++index)
-		++veins_group[8];
-	veins_count_percent[8] = 0.7f;
-	veins_amount_percent[8] = 1.0f;
-	++veins_group[9];
-	++veins_group[9];
-	for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.449999988079071; ++index)
-		++veins_group[9];
-	veins_count_percent[9] = 0.7f;
-	veins_amount_percent[9] = 1.0f;
-	++veins_group[11];
-	for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.5; ++index)
-		++veins_group[11];
-	veins_count_percent[11] = 0.7f;
-	veins_amount_percent[11] = 0.3f;
-	break;
-	case EStarType::NeutronStar:
-	p = 4.5f;
-	++veins_group[13];
-	for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.649999976158142; ++index)
-		++veins_group[13];
-	veins_count_percent[13] = 0.7f;
-	veins_amount_percent[13] = 0.3f;
-	break;
-	case EStarType::BlackHole:
-	p = 5.0f;
-	++veins_group[13];
-	for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.649999976158142; ++index)
-		++veins_group[13];
-	veins_count_percent[13] = 0.7f;
-	veins_amount_percent[13] = 0.3f;
-	break;
-	}
-	for(int index1 = 0; index1 < themeProto.RareVeins.size(); ++index1)
-	{
-		int rareVein = themeProto.RareVeins[index1];
-		float rareSetting1 = this->star->index == 0 ? themeProto.RareSettings[index1 * 4] : themeProto.RareSettings[index1 * 4 + 1];
-		float rareSetting2 = themeProto.RareSettings[index1 * 4 + 2];
-		float rareSetting3 = themeProto.RareSettings[index1 * 4 + 3];
-		rareSetting1 = 1.0f - Mathf.Pow(1.0f - rareSetting1,p);
-		rareSetting3 = 1.0f - Mathf.Pow(1.0f - rareSetting3,p);
-		if(dotNet35Random1.NextDouble() < (double)rareSetting1)
+	const EStarType star_type = star->type;
+	if(star_type == EStarType::WhiteDwarf || star_type == EStarType::NeutronStar
+		|| star_type == EStarType::BlackHole || !themeProto.RareVeins.empty()) {
+		DotNet35Random dotNet35Random1(this->seed);
+		dotNet35Random1.Next();
+		dotNet35Random1.Next();
+		dotNet35Random1.Next();
+		dotNet35Random1.Next();
+		dotNet35Random1.Next();
+		dotNet35Random1.Next();
+
+		float p = 1.0f;
+		ESpectrType spectr = this->star->spectr;
+		switch(star_type)
 		{
-			++veins_group[rareVein-1];
-			veins_count_percent[rareVein-1] = rareSetting3;
-			veins_amount_percent[rareVein-1] = rareSetting3;
-			for(int index2 = 1; index2 < 12 && dotNet35Random1.NextDouble() < (double)rareSetting2; ++index2)
+		case EStarType::MainSeqStar:
+		switch(spectr)
+		{
+		case ESpectrType::M:
+		p = 2.5f;
+		break;
+		case ESpectrType::K:
+		p = 1.0f;
+		break;
+		case ESpectrType::G:
+		p = 0.7f;
+		break;
+		case ESpectrType::F:
+		p = 0.6f;
+		break;
+		case ESpectrType::A:
+		p = 1.0f;
+		break;
+		case ESpectrType::B:
+		p = 0.4f;
+		break;
+		case ESpectrType::O:
+		p = 1.6f;
+		break;
+		}
+		break;
+		case EStarType::GiantStar:
+		p = 2.5f;
+		break;
+		case EStarType::WhiteDwarf:
+		p = 3.5f;
+		++veins_group[8];
+		++veins_group[8];
+		for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.449999988079071; ++index)
+			++veins_group[8];
+		veins_count_percent[8] = 0.7f;
+		veins_amount_percent[8] = 1.0f;
+		++veins_group[9];
+		++veins_group[9];
+		for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.449999988079071; ++index)
+			++veins_group[9];
+		veins_count_percent[9] = 0.7f;
+		veins_amount_percent[9] = 1.0f;
+		++veins_group[11];
+		for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.5; ++index)
+			++veins_group[11];
+		veins_count_percent[11] = 0.7f;
+		veins_amount_percent[11] = 0.3f;
+		break;
+		case EStarType::NeutronStar:
+		p = 4.5f;
+		++veins_group[13];
+		for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.649999976158142; ++index)
+			++veins_group[13];
+		veins_count_percent[13] = 0.7f;
+		veins_amount_percent[13] = 0.3f;
+		break;
+		case EStarType::BlackHole:
+		p = 5.0f;
+		++veins_group[13];
+		for(int index = 1; index < 12 && dotNet35Random1.NextDouble() < 0.649999976158142; ++index)
+			++veins_group[13];
+		veins_count_percent[13] = 0.7f;
+		veins_amount_percent[13] = 0.3f;
+		break;
+		}
+		for(int index1 = 0; index1 < themeProto.RareVeins.size(); ++index1)
+		{
+			int rareVein = themeProto.RareVeins[index1];
+			float rareSetting1 = this->star->index == 0 ? themeProto.RareSettings[index1 * 4] : themeProto.RareSettings[index1 * 4 + 1];
+			float rareSetting2 = themeProto.RareSettings[index1 * 4 + 2];
+			float rareSetting3 = themeProto.RareSettings[index1 * 4 + 3];
+			rareSetting1 = 1.0f - Mathf.Pow(1.0f - rareSetting1,p);
+			rareSetting3 = 1.0f - Mathf.Pow(1.0f - rareSetting3,p);
+			if(dotNet35Random1.NextDouble() < (double)rareSetting1)
+			{
 				++veins_group[rareVein-1];
+				veins_count_percent[rareVein-1] = rareSetting3;
+				veins_amount_percent[rareVein-1] = rareSetting3;
+				for(int index2 = 1; index2 < 12 && dotNet35Random1.NextDouble() < (double)rareSetting2; ++index2)
+					++veins_group[rareVein-1];
+			}
 		}
 	}
 	for(int i=0;i<14;++i) {
@@ -555,7 +552,6 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 		init_birth(seed);
 	else {
 		star.index = index;
-		float level = (float)star.index / (float)(parent.starCount - 1);
 		star.id = index + 1;
 		star.seed = seed;
 		DotNet35Random dotNet35Random1(seed);
@@ -573,26 +569,6 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 		double num4 = dotNet35Random2.NextDouble() * 0.2 + 0.9;
 		double y = dotNet35Random2.NextDouble() * 0.4 - 0.2;
 		star.darkfog_seed = dotNet35Random2.Next();
-		double num5 = Math.Pow(2.0,y);
-		float num6 = Mathf.Lerp(-0.98f,0.88f,level);
-		float averageValue = ((double)num6 >= 0.0) ? num6 + 0.65f : num6 - 0.65f;
-		float standardDeviation = 0.33f;
-		if(needtype == EStarType::GiantStar) {
-			averageValue = (y > -0.08) ? -1.5f : 1.6f;
-			standardDeviation = 0.3f;
-		}
-		float num7 = RandNormal(averageValue,standardDeviation,r1,r2);
-		switch(needSpectr)
-		{
-		case ESpectrType::M:
-		num7 = -3.0f;
-		break;
-		case ESpectrType::O:
-		num7 = 3.0f;
-		break;
-		}
-		float scaledNormal = ((double)num7 <= 0.0) ? num7 * 1.0f : num7 * 2.0f;
-		float p1 = (float)((double)Mathf.Clamp(scaledNormal,-2.4f,4.65f) + static_cast<double>(static_cast<float>(num3)) + 1.0);
 		switch(needtype)
 		{
 		case EStarType::WhiteDwarf:
@@ -604,9 +580,28 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 		case EStarType::BlackHole:
 		star.mass = static_cast<float>(18.0 + static_cast<double>(static_cast<float>(r1 * r2)) * 30.0);
 		break;
-		default:
-		star.mass = Mathf.Pow(2.0f,p1);
-		break;
+		default: {
+			float normal;
+			if(needSpectr == ESpectrType::M)
+				normal = -3.0f;
+			else if(needSpectr == ESpectrType::O)
+				normal = 3.0f;
+			else {
+				float level = (float)star.index / (float)(parent.starCount - 1);
+				float num6 = Mathf.Lerp(-0.98f,0.88f,level);
+				float averageValue = ((double)num6 >= 0.0) ? num6 + 0.65f : num6 - 0.65f;
+				float standardDeviation = 0.33f;
+				if(needtype == EStarType::GiantStar) {
+					averageValue = (y > -0.08) ? -1.5f : 1.6f;
+					standardDeviation = 0.3f;
+				}
+				normal = RandNormal(averageValue,standardDeviation,r1,r2);
+			}
+			float scaledNormal = ((double)normal <= 0.0) ? normal * 1.0f : normal * 2.0f;
+			float p1 = (float)((double)Mathf.Clamp(scaledNormal,-2.4f,4.65f) + static_cast<double>(static_cast<float>(num3)) + 1.0);
+			star.mass = Mathf.Pow(2.0f,p1);
+			break;
+		}
 		}
 		switch(needtype)
 		{
@@ -638,7 +633,11 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 		star.spectr = (ESpectrType)Mathf.RoundToInt((float)num10 + 4.0f);
 		star.color = Mathf.Clamp01(static_cast<float>((static_cast<double>(static_cast<float>(num10)) + 3.5) * static_cast<double>(0.2f)));
 		star.luminosity = Mathf.Pow(num9,0.7f);
-		star.radius = (float)(Math.Pow((double)star.mass,0.4) * num5);
+		// 巨星分支会在 SetStarAge 中直接覆盖半径。
+		if(!(star.age >= 0.96f && star.age < 1.0f)) {
+			double radiusScale = Math.Pow(2.0,y);
+			star.radius = (float)(Math.Pow((double)star.mass,0.4) * radiusScale);
+		}
 		float p2 = (float)num10 + 2.0f;
 		star.habitableRadius = Mathf.Pow(1.7f,p2) + 0.25f * 1.0f;
 		star.orbitScaler = Mathf.Pow(1.35f,p2);
@@ -1674,7 +1673,7 @@ void GalaxyClassSimple::ensure_star_position() {
 		if(i == 0)
 			star.resourceCoef = 0.6f;
 		else {
-			float num1 = (float)star.position.magnitude() / 32.0f;
+			float num1 = star.distance / 32.0f;
 			if((double)num1 > 1.0)
 				num1 = Mathf.Log(Mathf.Log(Mathf.Log(Mathf.Log(Mathf.Log(num1) + 1.0f) + 1.0f) + 1.0f) + 1.0f) + 1.0f;
 			star.resourceCoef = Mathf.Pow(7.0f,num1) * 0.6f;
