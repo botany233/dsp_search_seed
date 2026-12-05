@@ -88,6 +88,13 @@
             "hive_tip": "只统计这个恒星系在开局时已有的太空巢穴。"
         },
         "advanced": {
+            "edit": "条件设置",
+            "base": "基地数量",
+            "nest": "巢穴数量",
+            "minimum": "下限",
+            "maximum": "上限",
+            "invalid_range": "{name}的下限不能大于上限。",
+            "disabled": "已停用",
             "logic": "逻辑组",
             "star": "恒星条件",
             "planet": "行星条件",
@@ -107,6 +114,11 @@
             "con1": "端点 A",
             "con2": "端点 B",
             "max_connections": "最大连接数",
+            "brightness": "亮度",
+            "star_distance": "距离",
+            "light_year": "光年",
+            "dark_fog_base": "黑雾基地",
+            "dark_fog_nest": "黑雾巢穴",
             "children_count": "子条件：{count} 项",
             "bond_help": "绑定按两端容量统计配对，每对最多计一次；行星使用所属恒星位置。同一对象可匹配两端，端点顺序不影响结果。"
         },

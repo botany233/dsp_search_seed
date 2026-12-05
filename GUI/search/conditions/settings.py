@@ -60,6 +60,8 @@ class SettingsWindow(MessageBoxBase):
             )
             # Validate and save together on confirmation instead of on focus loss.
             line_edit.editingFinished.disconnect(line_edit._on_text_edited)
+            if type_input == "liquid_float" and self.condition.oil:
+                line_edit.setText(f"{self.condition.oil / 25000:.3f}")
             line_edit.setMinimumWidth(200)
             self.line_edits.append(line_edit)
             self.settingsLayout.addWidget(line_edit, index // 3, index % 3)
@@ -84,7 +86,10 @@ class SettingsWindow(MessageBoxBase):
                 line_edit.selectAll()
                 return False
             if line_edit.type_input == "liquid_float":
-                value = round(round(value, 2) * 25000)
+                if text == f"{self.condition.oil / 25000:.3f}":
+                    value = self.condition.oil
+                else:
+                    value = round(round(value, 3) * 25000)
             values[line_edit.config_key] = value
 
         for key, value in values.items():

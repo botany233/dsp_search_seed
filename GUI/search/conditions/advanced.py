@@ -1,27 +1,78 @@
+from html import escape
+
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTreeWidgetItem, QHeaderView
-from qfluentwidgets import BodyLabel, ComboBox, FluentIcon, RoundMenu, Action, SegmentedWidget, setFont
+from PySide6.QtGui import QFont, QFontMetricsF
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTreeWidgetItem, QHeaderView, QSizePolicy
+from qfluentwidgets import BodyLabel, FluentIcon, RoundMenu, Action, PushButton, ComboBox, SegmentedWidget, setFont
 
 from config import cfg
 from config.cfg_dict_tying import (
     AdvancedLogicNode, AdvancedStarNode, AdvancedPlanetNode, AdvancedBondNode,
-    AdvancedMineralNode, VeinsName,
+    AdvancedMineralNode, PlanetCondition, VeinsName,
 )
-from language import tr
+from language import tr, tr_domain
 from ...Compoents.Widgets.line_edit import LimitLineEdit
-from .tree import SortTree, StarTreeWidgetItem, PlanetTreeWidgetItem, MoonTreeWidgetItem
-from .fields import LeaveBase, TreeWidgetLeave, SettingsTreeLeave
+from ...dsp_icons import AppIcons
+from .tree import SortTree
+from .fields import SettingsTreeLeave, LeaveBase, TreeWidgetLeave, moon_parent_planet_types, moon_parent_singularity
+from .advanced_settings import AdvancedSettingsWindow, advanced, condition_summaries
 from ..config_to_condition import config_to_advanced_condition
 
 
-class AdvancedStarItem(StarTreeWidgetItem):
-    def _on_del_button_clicked(self):
-        self.remove_node()
+class SummaryLabel(BodyLabel):
+    def __init__(self):
+        super().__init__()
+        self.summaries = []
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setTextFormat(Qt.RichText)
 
+    def set_summaries(self, summaries):
+        self.summaries = []
+        for fields in summaries:
+            runs = []
+            for index, (title, value) in enumerate(fields):
+                if index:
+                    runs.append((" · ", False))
+                if title:
+                    runs.append((title, True))
+                if value:
+                    runs.append(((" " if title else "") + value, False))
+            self.summaries.append(runs)
+        self.setToolTip("<qt>" + self._html(self.summaries[0]) + "</qt>")
+        self._update_text()
 
-class AdvancedPlanetItem(PlanetTreeWidgetItem):
-    def _on_del_button_clicked(self):
-        self.remove_node()
+    @staticmethod
+    def _html(runs):
+        return "".join(f"<b>{escape(text)}</b>" if bold else escape(text) for text, bold in runs)
+
+    def _update_text(self):
+        if not self.summaries:
+            return
+        bold_font = QFont(self.font())
+        bold_font.setBold(True)
+        metrics = (QFontMetricsF(self.font(), self), QFontMetricsF(bold_font, self))
+        width = self.contentsRect().width()
+        for runs in self.summaries:
+            if sum(metrics[bold].horizontalAdvance(text) for text, bold in runs) <= width:
+                self.setText(self._html(runs))
+                return
+        remaining = width - metrics[False].horizontalAdvance("…")
+        visible = []
+        if remaining >= 0:
+            for text, bold in runs:
+                advance = metrics[bold].horizontalAdvance(text)
+                if advance > remaining:
+                    prefix = metrics[bold].elidedText(text + "…", Qt.ElideRight, remaining + metrics[bold].horizontalAdvance("…"))
+                    visible.append((prefix.removesuffix("…"), bold))
+                    break
+                visible.append((text, bold))
+                remaining -= advance
+            visible.append(("…", False))
+        self.setText(self._html(visible))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_text()
 
 
 class AdvancedTree(SortTree):
@@ -31,24 +82,6 @@ class AdvancedTree(SortTree):
         self.setUniformRowHeights(False)
         self.header().setSectionResizeMode(0, QHeaderView.Fixed)
         self.setColumnWidth(0, 200)
-        self.header().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.header().setSectionResizeMode(2, QHeaderView.Fixed)
-        self.setColumnWidth(2, 90)
-        self.itemChanged.connect(self._on_item_changed)
-
-    def _on_item_changed(self, item, column):
-        node = getattr(item, "node", None)
-        if column != 0 or node is None or item.data(0, Qt.CheckStateRole) is None:
-            return
-        checked = item.checkState(0) == Qt.Checked
-        if node.checked != checked:
-            node.checked = checked
-            self.editor._changed()
-        elif isinstance(node, (AdvancedLogicNode, AdvancedMineralNode)):
-            name = node.custom_name if node.custom_name is not None else tr(f"search.advanced.{node.kind}")
-            if item.text(0) != name:
-                node.custom_name = item.text(0)
-                cfg.save()
 
     def on_custom_context_menu_requested(self, pos):
         item = self.itemAt(pos)
@@ -57,8 +90,6 @@ class AdvancedTree(SortTree):
 
 
 class AdvancedConditionEditor(QWidget):
-    """独立高级树；普通恒星/行星的固定层级仍复用现有编辑控件。"""
-
     def __init__(self, config_obj, parent=None):
         super().__init__(parent)
         self.config_obj = config_obj
@@ -66,13 +97,12 @@ class AdvancedConditionEditor(QWidget):
         self.tree = AdvancedTree(self)
         self.tree.setBorderVisible(True)
         self.tree.setBorderRadius(8)
+        self.tree.itemChanged.connect(self._item_changed)
         self.warningLabel = BodyLabel()
         self.warningLabel.setTextColor("#c42b1c", "#ff99a4")
         self.warningLabel.setWordWrap(True)
-        self.warningLabel.hide()
         layout.addWidget(self.warningLabel)
         layout.addWidget(self.tree)
-        # 与基础编辑器保持一致的底部布局间距。
         layout.addLayout(QHBoxLayout())
         self.rebuild()
 
@@ -80,92 +110,59 @@ class AdvancedConditionEditor(QWidget):
         try:
             config_to_advanced_condition(self.config_obj.condition)
         except ValueError as error:
-            self._show_warning(str(error))
+            self.warningLabel.setText(str(error))
+            self.warningLabel.show()
             return False
-        self.warningLabel.clear()
         self.warningLabel.hide()
         return True
 
-    def _show_warning(self, text):
-        self.warningLabel.setText(text)
-        self.warningLabel.show()
-
     def rebuild(self):
-        self.tree.clear()
-        self._build_node(self.config_obj.condition, None)
-        self.tree.expandAll()
-        self.validate_condition()
-
-    def _changed(self):
-        cfg.save()
+        self.tree.blockSignals(True)
+        try:
+            self.tree.clear()
+            self._build_node(self.config_obj.condition, None)
+            self.tree.expandAll()
+        finally:
+            self.tree.blockSignals(False)
         self.validate_condition()
 
     def _structure_changed(self):
         cfg.save()
         self.rebuild()
 
-    def add_node(self, parent_node, kind):
-        if parent_node.operation == "not" and parent_node.children:
-            self._show_warning(tr("search.advanced.not_one"))
+    def _item_changed(self, item, column):
+        if column != 0:
             return
-        constructors = {"logic": AdvancedLogicNode, "star": AdvancedStarNode,
-                        "planet": AdvancedPlanetNode, "mineral": AdvancedMineralNode,
-                        "bond": AdvancedBondNode}
-        parent_node.children.append(constructors[kind]())
-        self._structure_changed()
+        node = item.node
+        node.checked = item.checkState(0) == Qt.Checked
+        if hasattr(node, "custom_name") and item.text(0) != item.display_name:
+            node.custom_name = item.text(0)
+            item.display_name = item.text(0)
+        self._refresh(item)
+        cfg.save()
+        self.validate_condition()
 
-    def remove_node(self, parent_node, node):
-        # 按身份删除，避免内容相同的两个节点互相误删。
-        for index, child in enumerate(parent_node.children):
-            if child is node:
-                parent_node.children.pop(index)
-                break
-        self._structure_changed()
+    def _refresh(self, item):
+        if item.kind in ("star", "planet", "moon"):
+            item.summary.set_summaries(condition_summaries(item.node, item.kind, item.endpoint))
 
-    def _row(self, item):
-        # 与恒星、行星行一致：40px 行高，其中上下留白共 12px。
-        item.setSizeHint(0, QSize(0, 40))
-        widget = LeaveBase()
-        layout = QHBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.tree.setItemWidget(item, 1, widget)
-        return layout
+    def _edit(self, item):
+        dialog = AdvancedSettingsWindow(self.window(), item.node, item.kind, item.text(0), item.endpoint)
+        if dialog.exec():
+            self._refresh(item)
+            cfg.save()
+            self.validate_condition()
+        dialog.deleteLater()
 
-    def _manage(self, item, removable):
-        widget = TreeWidgetLeave()
-        item.manageButtons = widget
-        widget.addButton.hide()
-        add = widget.addPlanetButton
-        add.setIcon(FluentIcon.ADD)
-        add.setToolTip(tr("search.advanced.add"))
-        add.clicked.connect(lambda: self.show_menu(
-            item, add.mapToGlobal(add.rect().bottomLeft()), allow_delete=False))
-        for button in (add, widget.delButton):
-            policy = button.sizePolicy()
-            policy.setRetainSizeWhenHidden(True)
-            button.setSizePolicy(policy)
-        widget.delButton.setVisible(removable)
-        widget.delButton.clicked.connect(item.remove_node)
-        self.tree.setItemWidget(item, 2, widget)
-        return add
-
-    def _build_node(self, node, parent, parent_node=None):
-        if node.kind in ("star", "planet"):
-            item = self._build_core(node.kind, node.condition, parent)
-            item.remove_node = lambda: self.remove_node(parent_node, node)
-            return item
-        item = QTreeWidgetItem(parent or self.tree)
-        name = tr(f"search.advanced.{node.kind}")
-        if isinstance(node, (AdvancedLogicNode, AdvancedMineralNode)):
-            item.setFlags(item.flags() | Qt.ItemIsEditable)
-            if node.custom_name is not None:
-                name = node.custom_name
-        item.setText(0, name)
-        item.setCheckState(0, Qt.Checked if node.checked else Qt.Unchecked)
-        item.node = node
-        item.remove_node = lambda: self.remove_node(parent_node, node)
-        layout = self._row(item)
-        add = self._manage(item, parent_node is not None)
+    def _build_node(self, node, parent, siblings=None):
+        kind = node.kind
+        row_node = node.condition if kind in ("star", "planet") else node
+        item = self._row(row_node, kind, parent, siblings, node)
+        if kind in ("star", "planet"):
+            self._build_children(item)
+            return
+        layout = self.tree.itemWidget(item, 1).layout()
+        add = item.manageButtons.addPlanetButton
         if node.kind == "logic":
             operations = ("all", "any", "at_least", "not")
             combo = ComboBox()
@@ -187,19 +184,21 @@ class AdvancedConditionEditor(QWidget):
                     combo.blockSignals(True)
                     combo.setCurrentIndex(operations.index(node.operation))
                     combo.blockSignals(False)
-                    self._show_warning(tr("search.advanced.not_one"))
+                    self.warningLabel.setText(advanced("not_one"))
+                    self.warningLabel.show()
                     return
                 node.operation = operation
                 minimum.setVisible(operation == "at_least")
                 add.setEnabled(operation != "not" or not node.children)
-                self._changed()
+                cfg.save()
+                self.validate_condition()
 
             combo.currentIndexChanged.connect(change_operation)
             minimum.editingFinished.connect(self.validate_condition)
             layout.addWidget(BodyLabel(tr("search.advanced.children_count").format(count=len(node.children))))
             layout.addStretch()
             for child in node.children:
-                self._build_node(child, item, node)
+                self._build_node(child, item, node.children)
         elif node.kind == "mineral":
             add.hide()
             for key in ("veins_point", "veins_amount"):
@@ -237,16 +236,9 @@ class AdvancedConditionEditor(QWidget):
                     setFont(button, 12)
                 segment.setCurrentItem(endpoint.kind)
                 layout.addWidget(segment)
-                core = self._build_core(endpoint.kind, getattr(endpoint, endpoint.kind), item)
-                core.leaf.hitStarNumLabel.setText(tr("search.advanced.max_connections"))
-                core.remove_node = lambda: None
-                policy = core.manageButtons.delButton.sizePolicy()
-                policy.setRetainSizeWhenHidden(True)
-                core.manageButtons.delButton.setSizePolicy(policy)
-                core.manageButtons.delButton.hide()
-                core.endpoint = True
+                core = self._row(getattr(endpoint, endpoint.kind), endpoint.kind, item, endpoint=True)
+                self._build_children(core)
             layout.addStretch()
-        return item
 
     def _change_endpoint(self, endpoint, kind):
         if endpoint.kind == kind:
@@ -254,19 +246,88 @@ class AdvancedConditionEditor(QWidget):
         endpoint.kind = kind
         self._structure_changed()
 
-    def _build_core(self, kind, condition, parent):
-        item_class = AdvancedStarItem if kind == "star" else AdvancedPlanetItem
-        item = item_class(self.tree, condition)
-        (parent.addChild(item) if parent else self.tree.addTopLevelItem(item))
-        item.add_widgets()
-        # 类型保留在提示中，条件列只显示实际字段。
-        item.setToolTip(0, tr(f"search.advanced.{kind}"))
-        planets = condition.planet_condition if kind == "star" else [condition]
-        for planet in planets:
-            planet_item = item.addPlanetLeaf(planet) if kind == "star" else item
-            for moon in planet.moon_conditions:
-                planet_item.addMoonLeaf(moon)
+    def _build_children(self, item):
+        if item.kind == "star":
+            for planet in item.node.planet_condition:
+                child = self._row(planet, "planet", item, item.node.planet_condition, planet)
+                self._build_children(child)
+        elif item.kind == "planet":
+            for moon in item.node.moon_conditions:
+                self._row(moon, "moon", item, item.node.moon_conditions, moon)
+
+    def _row(self, node, kind, parent, siblings=None, member=None, endpoint=False):
+        item = QTreeWidgetItem(parent or self.tree)
+        item.kind, item.node, item.endpoint = kind, node, endpoint
+        item.siblings, item.member = siblings, member
+        name = getattr(node, "custom_name", None)
+        item.display_name = tr_domain("condition_names", name) if name is not None else advanced(kind)
+        item.setText(0, item.display_name)
+        if hasattr(node, "custom_name"):
+            item.setFlags(item.flags() | Qt.ItemIsEditable)
+        item.setCheckState(0, Qt.Checked if node.checked else Qt.Unchecked)
+        item.setSizeHint(0, QSize(0, 40))
+        widget = LeaveBase()
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        if kind in ("star", "planet", "moon"):
+            layout.setContentsMargins(0, 0, 6, 0)
+            settings = PushButton(FluentIcon.SETTING, advanced("edit"))
+            setFont(settings, 12)
+            settings.clicked.connect(lambda: self._edit(item))
+            layout.addWidget(settings)
+            item.summary = SummaryLabel()
+            layout.addWidget(item.summary, 1)
+        self.tree.setItemWidget(item, 1, widget)
+        manage = item.manageButtons = TreeWidgetLeave()
+        manage.addButton.hide()
+        add = manage.addPlanetButton
+        add.setVisible(kind in ("logic", "star", "planet"))
+        if kind == "logic":
+            add.setIcon(FluentIcon.ADD)
+            add.setToolTip(advanced("add"))
+            add.clicked.connect(lambda: self.show_menu(item, add.mapToGlobal(add.rect().bottomLeft()), False))
+        elif kind in ("star", "planet"):
+            child = "moon" if kind == "planet" else "planet"
+            add.setToolTip(tr(f"search.condition_tree.tooltips.add_{child}"))
+            add.setIcon(AppIcons.MOON if kind == "planet" else AppIcons.PLANET)
+            add.clicked.connect(lambda: self._add_child(item))
+        for button in (add, manage.delButton):
+            policy = button.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            button.setSizePolicy(policy)
+        manage.delButton.setVisible(siblings is not None)
+        manage.delButton.clicked.connect(lambda: self._remove(item))
+        self.tree.setItemWidget(item, 2, manage)
+        self._refresh(item)
         return item
+
+    def _add_child(self, item):
+        if item.kind == "star":
+            item.node.planet_condition.append(PlanetCondition())
+        else:
+            planet = item.node
+            planet.planet_type = [v for v in planet.planet_type if v in moon_parent_planet_types]
+            planet.singularity = [v for v in planet.singularity if v in moon_parent_singularity]
+            planet.moon_conditions.append(PlanetCondition(custom_name="卫星条件"))
+        self._structure_changed()
+
+    def _remove(self, item):
+        for index, child in enumerate(item.siblings):
+            if child is item.member:
+                item.siblings.pop(index)
+                break
+        self._structure_changed()
+
+    def add_node(self, parent_node, kind):
+        if parent_node.operation == "not" and parent_node.children:
+            self.warningLabel.setText(advanced("not_one"))
+            self.warningLabel.show()
+            return
+        constructors = {"logic": AdvancedLogicNode, "star": AdvancedStarNode,
+                        "planet": AdvancedPlanetNode, "mineral": AdvancedMineralNode,
+                        "bond": AdvancedBondNode}
+        parent_node.children.append(constructors[kind]())
+        self._structure_changed()
 
     def show_menu(self, item, position, allow_delete=True):
         menu = RoundMenu(parent=self)
@@ -276,21 +337,15 @@ class AdvancedConditionEditor(QWidget):
             entry.triggered.connect(lambda checked=False: callback())
             menu.addAction(entry)
 
-        node = getattr(item, "node", None)
-        if isinstance(node, AdvancedLogicNode):
-            if node.operation != "not" or not node.children:
-                for kind in ("logic", "star", "planet", "mineral", "bond"):
-                    action(tr("search.advanced.add_type").format(kind=tr(f"search.advanced.{kind}")),
-                           lambda checked=False, k=kind: self.add_node(node, k))
-        elif isinstance(item, StarTreeWidgetItem):
-            action(tr("search.condition_tree.menu.add_planet"), item.addPlanetLeaf)
-        elif isinstance(item, PlanetTreeWidgetItem):
-            action(tr("search.condition_tree.menu.add_moon"), item.addMoonLeaf)
-        if allow_delete and ((node is not None and item.parent() is not None)
-                or (isinstance(item, (StarTreeWidgetItem, PlanetTreeWidgetItem, MoonTreeWidgetItem))
-                    and not getattr(item, "endpoint", False))):
-            action(tr("search.condition_tree.menu.delete"),
-                   item.remove_node if node is not None else item._on_del_button_clicked)
+        if item.kind == "logic" and (item.node.operation != "not" or not item.node.children):
+            for kind in ("logic", "star", "planet", "mineral", "bond"):
+                action(advanced("add_type").format(kind=advanced(kind)),
+                       lambda k=kind: self.add_node(item.node, k))
+        elif item.kind in ("star", "planet"):
+            child = "planet" if item.kind == "star" else "moon"
+            action(tr(f"search.condition_tree.menu.add_{child}"), lambda: self._add_child(item))
+        if allow_delete and item.siblings is not None:
+            action(tr("search.condition_tree.menu.delete"), lambda: self._remove(item))
         if menu.menuActions():
             menu.closedSignal.connect(menu.deleteLater)
             menu.exec(position)

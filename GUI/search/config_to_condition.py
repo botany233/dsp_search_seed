@@ -92,6 +92,14 @@ def config_to_star_condition(star_cfg: StarCondition) -> dict:
         "planets": [config_to_planet_condition(planet_cfg) for planet_cfg in star_cfg.planet_condition],
     }
     if star_cfg.checked:
+        if star_cfg.min_base_num != 0:
+            star_condition["min_base_num"] = star_cfg.min_base_num
+        if star_cfg.max_base_num != 255:
+            star_condition["max_base_num"] = star_cfg.max_base_num
+        if star_cfg.min_nest_num != 0:
+            star_condition["min_nest_num"] = star_cfg.min_nest_num
+        if star_cfg.max_nest_num != 255:
+            star_condition["max_nest_num"] = star_cfg.max_nest_num
         if (veins_point := get_veins_dict(star_cfg.veins_point_condition)):
             star_condition["veins_point"] = veins_point
         if (veins_amount := get_veins_dict(star_cfg.veins_amount_condition)):
@@ -111,6 +119,10 @@ def config_to_planet_condition(planet_cfg: PlanetCondition) -> dict:
         "moons": [config_to_planet_condition(moon_cfg) for moon_cfg in planet_cfg.moon_conditions]
     }
     if planet_cfg.checked:
+        if planet_cfg.min_base_num != 0:
+            planet_condition["min_base_num"] = planet_cfg.min_base_num
+        if planet_cfg.max_base_num != 255:
+            planet_condition["max_base_num"] = planet_cfg.max_base_num
         if (veins_point := get_veins_dict(planet_cfg.veins_point_condition)):
             planet_condition["veins_point"] = veins_point
         if (veins_amount := get_veins_dict(planet_cfg.veins_amount_condition)):

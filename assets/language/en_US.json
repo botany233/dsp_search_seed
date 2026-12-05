@@ -88,6 +88,13 @@
             "hive_tip": "Counts space hives present in this system at the start."
         },
         "advanced": {
+            "edit": "Condition settings",
+            "base": "Base count",
+            "nest": "Hive count",
+            "minimum": "Minimum",
+            "maximum": "Maximum",
+            "invalid_range": "The minimum for {name} exceeds the maximum.",
+            "disabled": "Disabled",
             "logic": "Logic group",
             "star": "Star condition",
             "planet": "Planet condition",
@@ -107,6 +114,11 @@
             "con1": "Endpoint A",
             "con2": "Endpoint B",
             "max_connections": "Max Connections",
+            "brightness": "Brightness",
+            "star_distance": "Distance",
+            "light_year": "LY",
+            "dark_fog_base": "Dark Fog Bases",
+            "dark_fog_nest": "Dark Fog Hives",
             "children_count": "{count} child conditions",
             "bond_help": "Bonds count pairs toward endpoint capacities, once per pair. Planets use their star position. An object may match both endpoints; endpoint order does not affect the result."
         },

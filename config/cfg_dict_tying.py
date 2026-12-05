@@ -48,6 +48,9 @@ class PlanetCondition(BaseModel):
     dsp_level: str = "无限制"
     satisfy_num: int = 1
 
+    min_base_num: int = Field(default=0, ge=0, le=255)
+    max_base_num: int = Field(default=255, ge=0, le=255)
+
     veins_point_condition: VeinsCondition = Field(default_factory=VeinsCondition)
     veins_amount_condition: VeinsCondition = Field(default_factory=VeinsCondition)
     moon_conditions: list['PlanetCondition'] = Field(default_factory=list)
@@ -62,6 +65,11 @@ class StarCondition(BaseModel):
     lumino_level: float = 0.0
     distance_level: float = -1.0
     satisfy_num: int = 1
+
+    min_base_num: int = Field(default=0, ge=0, le=255)
+    max_base_num: int = Field(default=255, ge=0, le=255)
+    min_nest_num: int = Field(default=0, ge=0, le=255)
+    max_nest_num: int = Field(default=255, ge=0, le=255)
 
     veins_point_condition: VeinsCondition = Field(default_factory=VeinsCondition)
     veins_amount_condition: VeinsCondition = Field(default_factory=VeinsCondition)
