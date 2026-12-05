@@ -1,19 +1,17 @@
 from csv import reader
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QBoxLayout, QFileDialog
-from qfluentwidgets import BodyLabel, PushButton, VBoxLayout, SegmentedWidget
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QBoxLayout, QFileDialog
+from qfluentwidgets import CaptionLabel, PushButton, VBoxLayout, SegmentedWidget
 
-from CApi import SeedManager, resource_rate_c
+from CApi import SeedManager
 from config import cfg
 from language import tr
 from logger import log
 
 from .worker import SearchThread
 from .progress import UserLayout
-from .import_seed_info import ImportSeedInfo
-from ..Compoents import AutoFixedConfigComboBox
-from ..Compoents.dark_fog_dialog import DarkFogMessageBox
+from .parameters import SearchParametersDialog, search_parameters_summary
 from ..Compoents.Widgets.line_edit import LimitLineEdit
 from .conditions.editor import SortTreeWidget
 from .conditions.advanced import AdvancedConditionEditor
@@ -40,7 +38,6 @@ class SearchInterface(QFrame):
         self.topBarLayout = QBoxLayout(QBoxLayout.LeftToRight)
         self.searchLayout.addLayout(self.topBarLayout)
         self.topLayout = QHBoxLayout()
-        self.topLayout.setAlignment(Qt.AlignmentFlag.AlignLeft)
         self.topBarLayout.addLayout(self.topLayout, 1)
         self.modeLayout = QHBoxLayout()
         self.modeLayout.addStretch()
@@ -55,32 +52,15 @@ class SearchInterface(QFrame):
         self.searchLayout.setContentsMargins(10, 10, 10, 10)
 
     def __init__widgets__(self):
+        self.parameters_button = PushButton(tr("search.main.parameters"))
+        self.parameters_button.clicked.connect(self._edit_search_parameters)
+        self.parameters_summary = CaptionLabel()
+        self.parameters_summary.setTextFormat(Qt.TextFormat.PlainText)
+        self.parameters_summary.setWordWrap(True)
         self.add_file_button = PushButton(tr("search.main.import_seed"))
         self.add_file_button.clicked.connect(self.__on_add_file_button_clicked)
         self.del_file_button = PushButton(tr("search.main.clear_seed"))
         self.del_file_button.clicked.connect(self.__on_del_file_button_clicked)
-        self.seed_info_label = ImportSeedInfo(self.seed_manager)
-        self.label_seed_range = BodyLabel(tr("search.main.seed_range"))
-        self.input_seed_start = LimitLineEdit("start_seed", cfg.config.shared_search, min_value=0, max_value=99999999, default_value=0, empty_invisible=False)
-        self.input_seed_start.setMaximumWidth(100)
-        self.input_seed_end = LimitLineEdit("end_seed", cfg.config.shared_search, min_value=0, max_value=99999999, default_value=99999, empty_invisible=False)
-        self.input_seed_end.setMaximumWidth(100)
-        self.label_star_num = BodyLabel(tr("search.main.star_count"))
-        self.input_star_num_start = LimitLineEdit("start_star_num", cfg.config.shared_search, min_value=32, max_value=64, default_value=32, empty_invisible=False)
-        self.input_star_num_end = LimitLineEdit("end_star_num", cfg.config.shared_search, min_value=32, max_value=64, default_value=64, empty_invisible=False)
-        for editor in (self.input_star_num_start, self.input_star_num_end):
-            # 按原宽度的 70% 保留随字体缩放的留白。
-            margins = editor.textMargins()
-            editor.setFixedWidth(round(1.4 * (editor.fontMetrics().horizontalAdvance("64")
-                                             + margins.left() + margins.right() + 24)))
-        self.label_resource_rate = BodyLabel(tr("search.main.resource_rate"))
-        self.input_resource_rate =  AutoFixedConfigComboBox("resource_rate", None, cfg.config.shared_search, "str", resource_rate_c, domain="resource_rates")
-        self.dark_fog_button = PushButton(tr("viewer.dark_fog.button"))
-        self.dark_fog_button.clicked.connect(self._edit_dark_fog)
-        # self.label_batch_size = BodyLabel("批处理大小:")
-        # self.input_batch_size = LimitLineEdit("batch_size", min_value=1, max_value=4096, default_value=64, empty_invisible=False)
-        # self.label_thread_num = BodyLabel("进程数:")
-        # self.input_thread_num = LimitLineEdit("max_thread", min_value=1, max_value=128, default_value=cpu_count(), empty_invisible=False)
         self.button_start = PushButton(tr("search.main.start"))
         self.button_start.clicked.connect(self.__on_button_start_clicked)
 
@@ -110,28 +90,10 @@ class SearchInterface(QFrame):
         self.__init__widgets__()
 
         self.topLayout.addWidget(self.add_file_button)
-        self.topLayout.addWidget(self.seed_info_label)
         self.topLayout.addWidget(self.del_file_button)
+        self.topLayout.addWidget(self.parameters_button)
+        self.topLayout.addWidget(self.parameters_summary, 1)
 
-        self.topLayout.addWidget(self.label_seed_range)
-        self.topLayout.addWidget(self.input_seed_start)
-        self.seed_to_label = BodyLabel(tr("search.main.to"))
-        self.topLayout.addWidget(self.seed_to_label)
-        self.topLayout.addWidget(self.input_seed_end)
-        # self.topLayout.addWidget(self.seed_step_range, 0, 4)
-        self.topLayout.addWidget(self.label_star_num)
-        self.topLayout.addWidget(self.input_star_num_start)
-        self.star_to_label = BodyLabel(tr("search.main.to"))
-        self.topLayout.addWidget(self.star_to_label)
-        self.topLayout.addWidget(self.input_star_num_end)
-        self.topLayout.addWidget(self.label_resource_rate)
-        self.topLayout.addWidget(self.input_resource_rate)
-        self.topLayout.addWidget(self.dark_fog_button)
-        # self.topLayout.addWidget(self.label_batch_size)
-        # self.topLayout.addWidget(self.input_batch_size)
-        # self.topLayout.addWidget(self.label_thread_num)
-        # self.topLayout.addWidget(self.input_thread_num)
-        self.topLayout.addStretch()
         self.modeLayout.addWidget(self.search_mode_segment, 0, Qt.AlignRight)
         self.modeLayout.addSpacing(12)
         self.modeLayout.addWidget(self.condition_mode_segment, 0, Qt.AlignRight)
@@ -144,12 +106,22 @@ class SearchInterface(QFrame):
 
         self.__recover_condition()
 
-    def _edit_dark_fog(self):
+    def _edit_search_parameters(self):
         search_config = cfg.config.shared_search
-        dialog = DarkFogMessageBox(search_config.dark_fog_settings, self)
-        if dialog.exec():
-            search_config.dark_fog_settings = dialog.selected_settings()
+        dialog = SearchParametersDialog(search_config, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            for key, value in dialog.selected_values().items():
+                setattr(search_config, key, value)
             cfg.save()
+            self._refresh_parameters_summary()
+        dialog.deleteLater()
+
+    def _refresh_parameters_summary(self):
+        self.parameters_summary.setText(search_parameters_summary(
+            cfg.config.shared_search, self.seed_manager.get_seeds_count(),
+        ))
+        self.topLayout.invalidate()
+        self._update_top_layout()
 
     def __recover_condition(self):
         self.tree_view.setVisible(cfg.config.condition_mode == "basic")
@@ -195,8 +167,9 @@ class SearchInterface(QFrame):
         self._update_top_layout()
 
     def _update_top_layout(self):
+        summary_width = self.parameters_summary.fontMetrics().horizontalAdvance(self.parameters_summary.text())
         required_width = (self.topLayout.sizeHint().width() + self.modeLayout.sizeHint().width()
-                          + self.topBarLayout.spacing())
+                          + self.topBarLayout.spacing() + summary_width - self.parameters_summary.sizeHint().width())
         available_width = self.width() - self.searchLayout.contentsMargins().left() - self.searchLayout.contentsMargins().right()
         self.topBarLayout.setDirection(QBoxLayout.LeftToRight if available_width >= required_width
                                        else QBoxLayout.TopToBottom)
@@ -208,34 +181,9 @@ class SearchInterface(QFrame):
         cfg.save()
 
     def __switch_search_mode(self, mode: int):
-        if mode == 0:
-            self.label_seed_range.setHidden(False)
-            self.input_seed_start.setHidden(False)
-            self.input_seed_end.setHidden(False)
-            self.label_star_num.setHidden(False)
-            self.input_star_num_start.setHidden(False)
-            self.input_star_num_end.setHidden(False)
-            self.seed_to_label.setHidden(False)
-            self.star_to_label.setHidden(False)
-
-            self.add_file_button.setHidden(True)
-            self.del_file_button.setHidden(True)
-            self.seed_info_label.setHidden(True)
-        else:
-            self.label_seed_range.setHidden(True)
-            self.input_seed_start.setHidden(True)
-            self.input_seed_end.setHidden(True)
-            self.label_star_num.setHidden(True)
-            self.input_star_num_start.setHidden(True)
-            self.input_star_num_end.setHidden(True)
-            self.seed_to_label.setHidden(True)
-            self.star_to_label.setHidden(True)
-
-            self.add_file_button.setHidden(False)
-            self.del_file_button.setHidden(False)
-            self.seed_info_label.setHidden(False)
-        self.topLayout.invalidate()
-        self._update_top_layout()
+        for widget in (self.add_file_button, self.del_file_button):
+            widget.setVisible(mode != 0)
+        self._refresh_parameters_summary()
 
     def __on_add_file_button_clicked(self):
         if self._task_active or self._importing_seeds:
@@ -268,13 +216,13 @@ class SearchInterface(QFrame):
                             QApplication.processEvents()
         finally:
             self._importing_seeds = False
-            self.seed_info_label.fresh()
+            self._refresh_parameters_summary()
 
     def __on_del_file_button_clicked(self):
         if self._task_active or self._importing_seeds:
             return
         self.seed_manager.clear()
-        self.seed_info_label.fresh()
+        self._refresh_parameters_summary()
 
     def __on_button_start_clicked(self):
         if self._importing_seeds:

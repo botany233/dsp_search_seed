@@ -1,8 +1,8 @@
 from collections import deque
 
 from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QFileDialog
-from PySide6.QtGui import QColor
-from PySide6.QtCore import Qt
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QDir, Qt, QUrl
 from qfluentwidgets import PushButton, BodyLabel, ProgressBar, CaptionLabel, LineEdit, SegmentedWidget
 
 from GUI.Messenger import SearchMessages
@@ -25,6 +25,12 @@ class UserLayout(QVBoxLayout):
             )
         self.quick_check_segment.setCurrentItem("quick" if cfg.config.shared_search.quick_check else "standard")
         self.userButtonsLayout.addWidget(self.quick_check_segment)
+
+        self.openResultsButton = PushButton(tr("search.status.open_results_folder"))
+        self.openResultsButton.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(QDir.currentPath()))
+        )
+        self.userButtonsLayout.addWidget(self.openResultsButton)
 
         self.outputFileLabel = BodyLabel(tr("search.status.output_file_name"))
         self.userButtonsLayout.addWidget(self.outputFileLabel)

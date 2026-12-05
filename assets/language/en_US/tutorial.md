@@ -9,7 +9,7 @@ Project repository: [dsp_search_seed](https://github.com/botany233/dsp_search_se
 
 ## Seed Search Tutorial
 ### UI
-Click the magnifying-glass icon on the left to enter the seed search page. At the top, set the search range, star count, and resource rate, and switch between Range Search / Precise Search and Basic Mode / Advanced Mode. Edit search conditions in the middle. At the bottom, select search accuracy, set the output file name, and view search progress.
+Click the magnifying-glass icon on the left to open the seed search page. Click Search Parameters at the top to set the resource rate and Dark Fog settings. In Range Search, this dialog also lets you set the seed ID and star count ranges. The current parameters and mode switches appear at the top. Edit conditions in the middle, then use the bottom section to select search accuracy, name the output file, and view progress.
 
 Basic Mode uses a fixed celestial hierarchy. Advanced Mode supports logic such as Any, At least N, and NOT, as well as distance requirements between celestial bodies. Each mode saves its own conditions. Switching modes does not convert conditions automatically; searches use the currently selected mode.
 

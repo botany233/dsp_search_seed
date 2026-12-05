@@ -15,32 +15,25 @@ DARK_FOG_FIELDS = (
 )
 
 
-class DarkFogMessageBox(MessageBoxBase):
-    def __init__(self, settings: tuple[bool, int, int, int, int], parent=None):
-        super().__init__(parent)
-        self.yesButton.setText(tr("viewer.dark_fog.apply"))
-        self.cancelButton.setText(tr("common.cancel"))
-        self.viewLayout.addWidget(TitleLabel(tr("viewer.dark_fog.title"), self))
-
-        form = QFormLayout()
-        self.viewLayout.addLayout(form)
-        self.mode_segment = SegmentedWidget(self)
+class DarkFogForm(QFormLayout):
+    def __init__(self, settings: tuple[bool, int, int, int, int]):
+        super().__init__()
+        self.mode_segment = SegmentedWidget()
         for mode in ("peace", "combat"):
             self.mode_segment.addItem(mode, tr(f"viewer.dark_fog.{mode}"))
         self.mode_segment.setCurrentItem("combat" if settings[0] else "peace")
-        form.addRow(BodyLabel(tr("viewer.dark_fog.mode")), self.mode_segment)
+        self.addRow(BodyLabel(tr("viewer.dark_fog.mode")), self.mode_segment)
 
         self.rate_combos = []
         for (label, rates), index in zip(DARK_FOG_FIELDS, settings[1:]):
-            combo = ComboBox(self)
+            combo = ComboBox()
             combo.addItems([f"{rate}%" for rate in rates])
             combo.setCurrentIndex(index)
-            form.addRow(BodyLabel(tr(label)), combo)
+            self.addRow(BodyLabel(tr(label)), combo)
             self.rate_combos.append(combo)
 
         self.mode_segment.currentItemChanged.connect(self._update_rates_enabled)
         self._update_rates_enabled(self.mode_segment.currentRouteKey())
-        self.widget.setMinimumWidth(340)
 
     def _update_rates_enabled(self, mode: str) -> None:
         for combo in self.rate_combos:
@@ -50,3 +43,17 @@ class DarkFogMessageBox(MessageBoxBase):
         colonize, density, growth, speed = self.rate_combos
         return (self.mode_segment.currentRouteKey() == "combat", colonize.currentIndex(),
                 density.currentIndex(), growth.currentIndex(), speed.currentIndex())
+
+
+class DarkFogMessageBox(MessageBoxBase):
+    def __init__(self, settings: tuple[bool, int, int, int, int], parent=None):
+        super().__init__(parent)
+        self.yesButton.setText(tr("viewer.dark_fog.apply"))
+        self.cancelButton.setText(tr("common.cancel"))
+        self.viewLayout.addWidget(TitleLabel(tr("viewer.dark_fog.title"), self))
+        self.form = DarkFogForm(settings)
+        self.viewLayout.addLayout(self.form)
+        self.widget.setMinimumWidth(340)
+
+    def selected_settings(self) -> tuple[bool, int, int, int, int]:
+        return self.form.selected_settings()
