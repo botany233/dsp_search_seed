@@ -2,10 +2,10 @@ from csv import reader
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QBoxLayout, QFileDialog
-from qfluentwidgets import CaptionLabel, MessageBox, PushButton, VBoxLayout, SegmentedWidget
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QBoxLayout, QFileDialog, QSizePolicy
+from qfluentwidgets import BodyLabel, CaptionLabel, MessageBox, PushButton, VBoxLayout, SegmentedWidget
 
-from CApi import SeedManager
+from CApi import SeedManager, resource_rate_c
 from config import cfg
 from language import tr
 from logger import log
@@ -13,9 +13,19 @@ from logger import log
 from .worker import SearchThread
 from .progress import UserLayout
 from .parameters import SearchParametersDialog, search_parameters_summary
+from ..Compoents import AutoFixedConfigComboBox
 from ..Compoents.Widgets.line_edit import LimitLineEdit
 from .conditions.editor import SortTreeWidget
 from .conditions.advanced import AdvancedConditionEditor
+
+
+class SearchTopBarLayout(QBoxLayout):
+    def minimumSize(self):
+        size = super().minimumSize()
+        if self.count() and self.direction() == QBoxLayout.LeftToRight:
+            # 允许窗口缩到两行布局的宽度，resizeEvent 才能触发换行。
+            size.setWidth(max(self.itemAt(i).minimumSize().width() for i in range(self.count())))
+        return size
 
 
 class SearchInterface(QFrame):
@@ -36,7 +46,7 @@ class SearchInterface(QFrame):
         return self.search_thread
 
     def __init__layout__(self):
-        self.topBarLayout = QBoxLayout(QBoxLayout.LeftToRight)
+        self.topBarLayout = SearchTopBarLayout(QBoxLayout.LeftToRight)
         self.searchLayout.addLayout(self.topBarLayout)
         self.topLayout = QHBoxLayout()
         self.topBarLayout.addLayout(self.topLayout, 1)
@@ -62,6 +72,30 @@ class SearchInterface(QFrame):
         self.add_file_button.clicked.connect(self.__on_add_file_button_clicked)
         self.del_file_button = PushButton(tr("search.main.clear_seed"))
         self.del_file_button.clicked.connect(self.__on_del_file_button_clicked)
+        self.seed_count_label = BodyLabel()
+        settings = cfg.config.shared_search
+        self.range_widgets = []
+        self.range_editors = []
+        for label, key, minimum, maximum, end_default in (
+            ("seed_range", "seed", 0, 99999999, 99999),
+            ("star_count", "star_num", 32, 64, 64),
+        ):
+            start = LimitLineEdit(f"start_{key}", settings, min_value=minimum, max_value=maximum,
+                                  default_value=minimum, empty_invisible=False)
+            end = LimitLineEdit(f"end_{key}", settings, min_value=minimum, max_value=maximum,
+                                default_value=end_default, empty_invisible=False)
+            for editor in (start, end):
+                if key == "seed":
+                    editor.setFixedWidth(125)
+                else:
+                    margins = editor.textMargins()
+                    editor.setFixedWidth(2 * (editor.fontMetrics().horizontalAdvance("64")
+                                              + margins.left() + margins.right() + 24))
+            self.range_widgets.extend((BodyLabel(tr(f"search.main.{label}")), start, BodyLabel(tr("search.main.to")), end))
+            self.range_editors.extend((start, end))
+        self.resource_label = BodyLabel(tr("search.main.resource_rate"))
+        self.resource_combo = AutoFixedConfigComboBox("resource_rate", config_obj=settings, type_input="str",
+                                                      items=resource_rate_c, domain="resource_rates")
         self.button_start = PushButton(tr("search.main.start"))
         self.button_start.clicked.connect(self.__on_button_start_clicked)
 
@@ -85,19 +119,27 @@ class SearchInterface(QFrame):
             self.condition_mode_segment.addItem(mode, tr(f"search.main.{mode}_mode"),
                                                 onClick=lambda checked=False, m=mode: self.set_condition_mode(m))
         self.condition_mode_segment.setCurrentItem(cfg.config.condition_mode)
+        for segment in (self.search_mode_segment, self.condition_mode_segment):
+            policy = segment.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Fixed)
+            segment.setSizePolicy(policy)
 
     def __build__(self):
         self.__init__layout__()
         self.__init__widgets__()
 
-        self.topLayout.addWidget(self.add_file_button)
-        self.topLayout.addWidget(self.del_file_button)
+        for widget in (self.add_file_button, self.del_file_button, self.seed_count_label,
+                       *self.range_widgets, self.resource_label, self.resource_combo):
+            policy = widget.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Fixed)
+            widget.setSizePolicy(policy)
+            self.topLayout.addWidget(widget)
         self.topLayout.addWidget(self.parameters_button)
         self.topLayout.addWidget(self.parameters_summary, 1)
 
-        self.modeLayout.addWidget(self.search_mode_segment, 0, Qt.AlignRight)
+        self.modeLayout.addWidget(self.search_mode_segment)
         self.modeLayout.addSpacing(12)
-        self.modeLayout.addWidget(self.condition_mode_segment, 0, Qt.AlignRight)
+        self.modeLayout.addWidget(self.condition_mode_segment)
         self.middleLayout.addWidget(self.tree_view)
         self.middleLayout.addWidget(self.advanced_view)
 
@@ -118,9 +160,11 @@ class SearchInterface(QFrame):
         dialog.deleteLater()
 
     def _refresh_parameters_summary(self):
-        self.parameters_summary.setText(search_parameters_summary(
-            cfg.config.shared_search, self.seed_manager.get_seeds_count(),
-        ))
+        count = self.seed_manager.get_seeds_count()
+        if cfg.config.condition_mode == "basic":
+            self.seed_count_label.setText(tr("search.status.seed_count").format(count=count))
+        else:
+            self.parameters_summary.setText(search_parameters_summary(cfg.config.shared_search, count))
         self.topLayout.invalidate()
         self._update_top_layout()
 
@@ -161,6 +205,7 @@ class SearchInterface(QFrame):
         self.condition_mode_segment.setCurrentItem(mode)
         self.tree_view.setVisible(mode == "basic")
         self.advanced_view.setVisible(mode == "advanced")
+        self.__switch_search_mode(cfg.config.shared_search.search_mode)
         cfg.save()
 
     def resizeEvent(self, event):
@@ -168,9 +213,11 @@ class SearchInterface(QFrame):
         self._update_top_layout()
 
     def _update_top_layout(self):
-        summary_width = self.parameters_summary.fontMetrics().horizontalAdvance(self.parameters_summary.text())
         required_width = (self.topLayout.sizeHint().width() + self.modeLayout.sizeHint().width()
-                          + self.topBarLayout.spacing() + summary_width - self.parameters_summary.sizeHint().width())
+                          + self.topBarLayout.spacing())
+        if not self.parameters_summary.isHidden():
+            summary_width = self.parameters_summary.fontMetrics().horizontalAdvance(self.parameters_summary.text())
+            required_width += summary_width - self.parameters_summary.sizeHint().width()
         available_width = self.width() - self.searchLayout.contentsMargins().left() - self.searchLayout.contentsMargins().right()
         self.topBarLayout.setDirection(QBoxLayout.LeftToRight if available_width >= required_width
                                        else QBoxLayout.TopToBottom)
@@ -182,6 +229,19 @@ class SearchInterface(QFrame):
         cfg.save()
 
     def __switch_search_mode(self, mode: int):
+        basic = cfg.config.condition_mode == "basic"
+        self.topLayout.setAlignment(Qt.AlignLeft if basic else Qt.AlignmentFlag(0))
+        for widget in self.range_widgets:
+            widget.setVisible(basic and mode == 0)
+        if basic:
+            for editor in self.range_editors:
+                editor.fresh()
+            self.resource_combo.fresh()
+        self.resource_label.setVisible(basic)
+        self.resource_combo.setVisible(basic)
+        self.seed_count_label.setVisible(basic and mode != 0)
+        self.parameters_button.setVisible(not basic)
+        self.parameters_summary.setVisible(not basic)
         for widget in (self.add_file_button, self.del_file_button):
             widget.setVisible(mode != 0)
         self._refresh_parameters_summary()
@@ -236,6 +296,13 @@ class SearchInterface(QFrame):
             self.button_wait.setEnabled(True)
             return
         self._commit_search_edits()
+        settings = cfg.config.shared_search
+        if settings.search_mode == 0 and (settings.start_seed > settings.end_seed
+                                          or settings.start_star_num > settings.end_star_num):
+            dialog = MessageBox(tr("search.main.parameters"), tr("search.main.invalid_range"), self.window())
+            dialog.cancelButton.hide()
+            dialog.exec()
+            return
         if cfg.config.condition_mode == "advanced" and not self.advanced_view.validate_condition():
             return
         self.search_thread.prepare_task(cfg.config)

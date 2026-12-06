@@ -35,14 +35,6 @@ class NormalSettingFrame(BaseSettingFrame):
         self.languageSetting = LanguageSettingItemFrame(
             tr("settings.basic.language"),
         )
-        self.nameLanguageSetting = ComboBoxSettingItemFrame(
-            ["English", "中文"],
-            tr("settings.basic.name_language"),
-            cfg_key="name_language",
-            type_input="str",
-        )
-        self.nameLanguageSetting.comboBox.setItemText(1, tr("meta.native_name", "zh_CN"))
-        self.nameLanguageSetting.comboBox.setMinimumWidth(self.languageSetting.comboBox.minimumWidth())
         self.themeSetting = ComboBoxSettingItemFrame(
             ["auto", "light", "dark"],
             tr("settings.basic.theme"),
@@ -55,20 +47,6 @@ class NormalSettingFrame(BaseSettingFrame):
             cfg_key="ui_scale_factor",
             type_input="float",
         )
-        self.resultWriteModeSetting = ComboBoxSettingItemFrame(
-            ["append", "overwrite"],
-            tr("settings.basic.result_write_mode"),
-            cfg_obj=cfg.config.shared_search,
-            cfg_key="result_write_mode",
-            type_input="str",
-            domain="result_write_modes",
-        )
-        self.useGpuSetting = SwitchButtonSettingItemFrame(
-            tr("settings.basic.use_gpu"),
-            None,
-            cfg_key="use_gpu",
-        )
-
         self.warningLabel = PixmapLabel()
         self.threadNumSetting.labelLayout.addWidget(self.warningLabel)
         self.warningLabel.setPixmap(FluentIcon.INFO.icon().pixmap(16, 16))
@@ -78,11 +56,8 @@ class NormalSettingFrame(BaseSettingFrame):
 
         self.mainLayout.addWidget(self.threadNumSetting)
         self.mainLayout.addWidget(self.languageSetting)
-        self.mainLayout.addWidget(self.nameLanguageSetting)
         self.mainLayout.addWidget(self.themeSetting)
         self.mainLayout.addWidget(self.uiScaleFSetting)
-        self.mainLayout.addWidget(self.resultWriteModeSetting)
-        self.mainLayout.addWidget(self.useGpuSetting)
 
         self.threadNumSetting.line.editingFinished.connect(self._warning_thread_count)
         self.themeSetting.comboBox.currentIndexChanged.connect(self._on_restart_needed_changed)
@@ -114,12 +89,41 @@ class NormalSettingFrame(BaseSettingFrame):
         message_box.cancelButton.hide()
         message_box.exec()
         
+class ResultSettingFrame(BaseSettingFrame):
+    def __init__(self, parent=None):
+        super().__init__(tr("settings.results.title"), parent)
+        self.nameLanguageSetting = ComboBoxSettingItemFrame(
+            ["English", "中文"],
+            tr("settings.results.name_language"),
+            cfg_key="name_language",
+            type_input="str",
+        )
+        self.nameLanguageSetting.comboBox.setItemText(1, tr("meta.native_name", "zh_CN"))
+        self.resultWriteModeSetting = ComboBoxSettingItemFrame(
+            ["append", "overwrite"],
+            tr("settings.results.result_write_mode"),
+            cfg_obj=cfg.config.shared_search,
+            cfg_key="result_write_mode",
+            type_input="str",
+            domain="result_write_modes",
+        )
+
+        self.mainLayout.addWidget(self.nameLanguageSetting)
+        self.mainLayout.addWidget(self.resultWriteModeSetting)
+
+
 class GPUSettingFrame(BaseSettingFrame):
     def __init__(self, title: str | None = None, parent=None, root=None):
         super().__init__(title or tr("settings.gpu.title"), parent)
         self.root = root
         self.no_gpu_device_text = tr("settings.gpu.no_gpu_device")
         self.disabled_device_text = tr("settings.gpu.disabled_device")
+
+        self.useGpuSetting = SwitchButtonSettingItemFrame(
+            tr("settings.gpu.use_gpu"),
+            None,
+            cfg_key="use_gpu",
+        )
 
         self.localSizeSetting = ComboBoxSettingItemFrame(
             ["32", "64", "128", "256", "512", "1024"],
@@ -183,8 +187,9 @@ class GPUSettingFrame(BaseSettingFrame):
         self.gpuDeviceSetting.comboBox.currentIndexChanged.connect(self._gpu_device_changed)
         self.gpuWorkerSetting.line.editingFinished.connect(self._gpu_worker_changed)
 
-        self.mainLayout.addWidget(self.localSizeSetting)
+        self.mainLayout.addWidget(self.useGpuSetting)
         self.mainLayout.addWidget(self.gpuDeviceSetting)
+        self.mainLayout.addWidget(self.localSizeSetting)
         self.mainLayout.addWidget(self.gpuWorkerSetting)
         self.mainLayout.addWidget(self.gpuTestFrame)
 
@@ -232,16 +237,16 @@ class SettingInterface(SmoothScrollArea):
         self.enableTransparentBackground()
 
         if self.GPUSetting.gpuDeviceSetting.comboBox.text() == self.GPUSetting.no_gpu_device_text:
-            self.normalSetting.useGpuSetting.switchButton.setChecked(0)
-            self.normalSetting.useGpuSetting.switchButton.setEnabled(False)
+            self.GPUSetting.useGpuSetting.switchButton.setChecked(0)
+            self.GPUSetting.useGpuSetting.switchButton.setEnabled(False)
             cfg.config.use_gpu = False
             cfg.save()
 
         self.GPUSetting.gpuDeviceSetting.comboBox.currentIndexChanged.connect(self._on_gpu_device_changed)
-        self.normalSetting.useGpuSetting.switchButton.checkedChanged.connect(self._on_use_gpu_changed)
+        self.GPUSetting.useGpuSetting.switchButton.checkedChanged.connect(self._on_use_gpu_changed)
 
     def _on_gpu_device_changed(self, index):
-        self.normalSetting.useGpuSetting.switchButton.setChecked(1)
+        self.GPUSetting.useGpuSetting.switchButton.setChecked(1)
     
     def _on_use_gpu_changed(self, checked):
         if not checked:
@@ -261,6 +266,8 @@ class SettingInterface(SmoothScrollArea):
 
         self.normalSetting = NormalSettingFrame()
         self.leftLayout.addWidget(self.normalSetting)
+        self.resultSetting = ResultSettingFrame()
+        self.leftLayout.addWidget(self.resultSetting)
 
         self.leftLayout.addStretch()
 

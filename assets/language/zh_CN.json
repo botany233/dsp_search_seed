@@ -34,21 +34,24 @@
             "title": "基础设置",
             "max_cpu_threads": "最大CPU线程数",
             "language": "语言",
-            "name_language": "名称语言",
-            "theme": "主题",
-            "result_write_mode": "搜索结果写入方式",
+            "theme": "外观模式",
             "dpi": "界面缩放",
             "restart_title": "需要重启",
             "restart_content": "设置已保存，重启应用后生效。",
-            "use_gpu": "启用GPU加速",
             "thread_warning": "当前设置的线程数≥CPU线程数，搜索时UI界面可能会卡顿"
         },
         "language": {
             "restart_title": "语言已切换",
             "restart_content": "语言设置已保存，重启应用后生效。"
         },
+        "results": {
+            "title": "其它设置",
+            "name_language": "查看器天体命名语言",
+            "result_write_mode": "搜索结果写入方式"
+        },
         "gpu": {
             "title": "GPU设置",
+            "use_gpu": "启用GPU加速",
             "local_size": "工作组大小",
             "device": "GPU设备",
             "max_gpu_workers": "最大GPU线程数",

@@ -46,13 +46,14 @@ class SearchThread(QThread):
             shared_cfg = task_config.shared_search
             if task_config.condition_mode == "basic":
                 galaxy_condition = config_to_galaxy_condition(gui_cfg.galaxy_condition)
+                dark_fog_settings = ()
             else:
                 galaxy_condition = config_to_advanced_condition(gui_cfg.condition)
+                dark_fog_settings = shared_cfg.dark_fog_settings
             galaxy_condition = change_condition_legal(galaxy_condition)
             max_thread = task_config.max_thread
             quick = shared_cfg.quick_check
             resource_index = resource_rate_c.index(shared_cfg.resource_rate)
-            dark_fog_settings = shared_cfg.dark_fog_settings
 
             if shared_cfg.search_mode == 0:
                 seeds = (shared_cfg.start_seed, shared_cfg.end_seed)
