@@ -11,6 +11,7 @@ from config.cfg_dict_tying import (
     AdvancedMineralNode, PlanetCondition, VeinsName,
 )
 from language import tr, tr_domain
+from ...Compoents.Widgets.labels import HelpLabel
 from ...Compoents.Widgets.line_edit import LimitLineEdit
 from ...dsp_icons import AppIcons
 from .tree import SortTree
@@ -213,6 +214,7 @@ class AdvancedConditionEditor(QWidget):
             layout.addStretch()
         else:
             add.setHidden(True)
+            layout.addWidget(HelpLabel(advanced("bond_help"), fit_to_screen=True))
             layout.addWidget(BodyLabel(tr("search.advanced.distance")))
             distance = LimitLineEdit("distance", node, "float", min_value=0, max_value=1e9,
                                      default_value=1000.0, empty_invisible=False)

@@ -142,7 +142,7 @@
             "dark_fog_base": "Dark Fog Bases",
             "dark_fog_nest": "Dark Fog Hives",
             "children_count": "{count} child conditions",
-            "bond_help": "Bonds count pairs toward endpoint capacities, once per pair. Planets use their star position. An object may match both endpoints; endpoint order does not affect the result."
+            "bond_help": "Endpoints A and B each select stars or planets. The same object can match both endpoints.\nAn object from A can pair with one from B if their distance in light-years is at most Max Distance. Distances for planets use their host star’s position.\nMax Connections sets how many partners each object can have at that endpoint.\nEach A–B pair counts at most once. Bond Count is the minimum number of pairs that must be possible at the same time for the condition to pass."
         },
         "window_title": "Dyson Sphere Program Seed Search Viewer made by QianQian & DaDa",
         "navigation": {
