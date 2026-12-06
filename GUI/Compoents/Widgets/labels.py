@@ -5,14 +5,27 @@ from PySide6.QtWidgets import QGraphicsDropShadowEffect
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 
 
+class _ScreenWidthToolTipFilter(ToolTipFilter):
+    def showToolTip(self):
+        if self.isEnter:
+            tip = self._tooltip
+            margins = tip.layout().contentsMargins() + tip.containerLayout.contentsMargins() + tip.container.contentsMargins()
+            available = self.parent().screen().availableGeometry().width() - margins.left() - margins.right()
+            width = max(tip.label.fontMetrics().horizontalAdvance(line) for line in self.parent().toolTip().splitlines())
+            tip.label.setFixedWidth(min(width, available))
+            tip.label.setWordWrap(width > available)
+        super().showToolTip()
+
+
 class HelpLabel(BodyLabel):
-    def __init__(self, tooltip: str):
+    def __init__(self, tooltip: str, *, fit_to_screen=False):
         super().__init__()
         self.setText("?")
         self.setFixedSize(18, 18)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setToolTip(tooltip)
-        self.installEventFilter(ToolTipFilter(self, showDelay=0))
+        filter_type = _ScreenWidthToolTipFilter if fit_to_screen else ToolTipFilter
+        self.installEventFilter(filter_type(self, showDelay=0))
 
     def paintEvent(self, event):
         super().paintEvent(event)

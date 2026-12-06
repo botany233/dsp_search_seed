@@ -8,6 +8,7 @@ from qfluentwidgets import BodyLabel, ComboBox, LineEdit, MessageBoxBase, Subtit
 from config.cfg_dict_tying import VeinsName
 from language import tr, tr_domain
 from ... import star_types, planet_types, singularity
+from ...Compoents.Widgets.labels import HelpLabel
 from ...Compoents.multicombobox import MultiComboBox
 from .fields import (
     SettingsTreeLeave, dsp_level, liquid, moon_parent_planet_types, moon_parent_singularity,
@@ -114,7 +115,22 @@ class AdvancedSettingsWindow(MessageBoxBase):
         self.widget.setFocusPolicy(Qt.ClickFocus)
         self.yesButton.setText(tr("common.confirm"))
         self.cancelButton.setText(tr("common.cancel"))
-        self.viewLayout.addWidget(SubtitleLabel(title))
+        scope = "star" if kind == "star" else "planet"
+        help_lines = [advanced(f"help.{scope}")]
+        if has_index_range:
+            help_lines.append(advanced(f"help.{kind}_index").format(max_number=node.max_number))
+        if endpoint:
+            count_help = "max_connections"
+        elif kind == "planet" and has_index_range:
+            count_help = "system_planet_count"
+        else:
+            count_help = f"{kind}_count"
+        help_lines.extend((advanced(f"help.{count_help}"), advanced(f"help.{scope}_minerals")))
+        title_layout = QHBoxLayout()
+        title_layout.addWidget(SubtitleLabel(title))
+        title_layout.addWidget(HelpLabel("\n".join(help_lines), fit_to_screen=True))
+        title_layout.addStretch()
+        self.viewLayout.addLayout(title_layout)
         self.form = QFormLayout()
         self.form.setHorizontalSpacing(16)
         self.form.setVerticalSpacing(8)
@@ -154,7 +170,6 @@ class AdvancedSettingsWindow(MessageBoxBase):
         title = advanced("max_connections") if endpoint else label("satisfy_num")
         self.form.addRow(BodyLabel(title), self.number("satisfy_num", int, 1, 65535, default=1))
         buttons = QHBoxLayout()
-        scope = "star" if kind == "star" else "planet"
         draft = node.model_copy()
         for key in ("veins_point", "veins_amount"):
             field = f"{key}_condition"
