@@ -1,8 +1,9 @@
 from decimal import Decimal
 from math import isfinite
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFormLayout, QHBoxLayout
-from qfluentwidgets import BodyLabel, ComboBox, LineEdit, MessageBoxBase, SpinBox, SubtitleLabel, setFont
+from qfluentwidgets import BodyLabel, ComboBox, LineEdit, MessageBoxBase, SubtitleLabel, setFont
 
 from config.cfg_dict_tying import VeinsName
 from language import tr, tr_domain
@@ -12,7 +13,7 @@ from .fields import (
     SettingsTreeLeave, dsp_level, liquid, moon_parent_planet_types, moon_parent_singularity,
     moon_planet_types, moon_singularity,
 )
-from .settings import SettingsWindow
+from .settings import SettingsWindow, validate_on_finish
 
 
 def advanced(key):
@@ -33,8 +34,9 @@ def format_reserve(value):
 
 
 def condition_summaries(node, kind, endpoint=False):
+    count = (advanced("max_connections") if endpoint else label("satisfy_num"), str(node.satisfy_num))
     if not node.checked:
-        return [[("", advanced("disabled"))]]
+        return [[("", advanced("disabled")), count]]
     parts = []
     compact_groups = []
     selected_count = tr("search.condition_tree.selected_count")
@@ -65,9 +67,7 @@ def condition_summaries(node, kind, endpoint=False):
         if lo or hi < 255:
             limits = f"{lo}–{hi}" if lo and hi < 255 else f"≥ {lo}" if lo else f"≤ {hi}"
             parts.append((advanced(f"dark_fog_{name}"), limits))
-    if node.satisfy_num > 1 or endpoint:
-        title = advanced("max_connections") if endpoint else label("satisfy_num")
-        parts.append((title, str(node.satisfy_num)))
+    parts.append(count)
     compact_minerals = []
     for key in ("veins_point", "veins_amount"):
         minerals = getattr(node, f"{key}_condition")
@@ -85,7 +85,7 @@ def condition_summaries(node, kind, endpoint=False):
             parts.append((title, " / ".join(names)))
     if compact_minerals:
         compact_groups.append(compact_minerals)
-    summaries = [parts.copy() or [("", tr("search.condition_tree.no_limit"))]]
+    summaries = [parts.copy()]
     for group in compact_groups:
         for index, compact in group:
             parts[index] = compact
@@ -108,6 +108,7 @@ class AdvancedSettingsWindow(MessageBoxBase):
         self.ranges = {}
         self.minerals = {}
         self.widget.setMinimumWidth(460)
+        self.widget.setFocusPolicy(Qt.ClickFocus)
         self.yesButton.setText(tr("common.confirm"))
         self.cancelButton.setText(tr("common.cancel"))
         self.viewLayout.addWidget(SubtitleLabel(title))
@@ -117,8 +118,8 @@ class AdvancedSettingsWindow(MessageBoxBase):
         self.viewLayout.addLayout(self.form)
         if kind == "star":
             self.multi("star_type", "star_type", "star_types", star_types)
-            self.number("lumino_level", label("lumino"), node.lumino_level, 0)
-            self.number("distance_level", label("distance"), node.distance_level, -1)
+            self.form.addRow(BodyLabel(label("lumino")), self.number("lumino_level", float, 0, default=0.0, hide_default=True))
+            self.form.addRow(BodyLabel(label("distance")), self.number("distance_level", float, 0, default=-1.0, hide_default=True))
         else:
             types, traits = planet_types, singularity
             if kind == "moon":
@@ -134,16 +135,16 @@ class AdvancedSettingsWindow(MessageBoxBase):
             row.setSpacing(8)
             bounds = []
             for side, caption in (("min", "minimum"), ("max", "maximum")):
-                spin = SpinBox()
-                spin.setSymbolVisible(False)
-                spin.setRange(0, 255)
-                spin.setValue(getattr(node, f"{side}_{key}_num"))
+                field = f"{side}_{key}_num"
+                box = self.number(field, int, 0, 255, default=0 if side == "min" else 255)
                 row.addWidget(BodyLabel(advanced(caption)))
-                row.addWidget(spin, 1)
-                bounds.append(spin)
+                row.addWidget(box, 1)
+                bounds.append(field)
+                box.editingFinished.connect(self.validate_ranges)
             self.ranges[key] = bounds
             self.form.addRow(BodyLabel(advanced(key)), row)
-        self.integer("satisfy_num", advanced("max_connections") if endpoint else label("satisfy_num"), 65535)
+        title = advanced("max_connections") if endpoint else label("satisfy_num")
+        self.form.addRow(BodyLabel(title), self.number("satisfy_num", int, 1, 65535, default=1))
         buttons = QHBoxLayout()
         scope = "star" if kind == "star" else "planet"
         draft = node.model_copy()
@@ -164,6 +165,10 @@ class AdvancedSettingsWindow(MessageBoxBase):
         self.warning = BodyLabel()
         self.warning.setTextColor("#c42b1c", "#ff99a4")
         self.warning.setWordWrap(True)
+        # Keep the confirm button in place when focus loss hides the warning.
+        policy = self.warning.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.warning.setSizePolicy(policy)
         self.warning.hide()
         self.viewLayout.addWidget(self.warning)
 
@@ -172,35 +177,34 @@ class AdvancedSettingsWindow(MessageBoxBase):
         dialog.exec()
         dialog.deleteLater()
 
-    def integer(self, key, title, maximum):
-        spin = SpinBox()
-        spin.setSymbolVisible(False)
-        spin.setRange(1, maximum)
-        spin.setValue(getattr(self.node, key))
-        self.form.addRow(BodyLabel(title), spin)
-        self.inputs[key] = spin.value
-        return spin
-
-    def number(self, key, title, value, default=None, maximum=None):
+    def number(self, key, convert, minimum, maximum=None, *, default, hide_default=False):
         box = LineEdit()
-        if value != default:
-            box.setText(str(value))
-        if default is not None:
+        value = getattr(self.node, key)
+        if hide_default:
             box.setPlaceholderText(tr("search.condition_tree.no_limit"))
-        self.form.addRow(BodyLabel(title), box)
+        if not hide_default or value != default:
+            box.setText(str(value))
 
         def read():
-            if not box.text().strip() and default is not None:
+            text = box.text().strip()
+            if not text:
+                if not hide_default:
+                    box.setText(str(default))
                 return default
             try:
-                number = float(box.text())
-                if isfinite(number) and number >= 0 and (maximum is None or number <= maximum):
-                    return number
+                value = convert(text)
             except ValueError:
-                pass
-            box.setFocus()
-            raise ValueError(f"{title} · {tr('common.invalid_number')}")
-        self.inputs[key] = read
+                raise ValueError(tr("common.invalid_number")) from None
+            if isinstance(value, float) and not isfinite(value):
+                raise ValueError(tr("common.invalid_number"))
+            if value < minimum:
+                raise ValueError(tr("common.min_value").format(value=minimum))
+            if maximum is not None and value > maximum:
+                raise ValueError(tr("common.max_value").format(value=maximum))
+            return value
+
+        self.inputs[key] = validate_on_finish(box, read)
+        return box
 
     def choice(self, key, title, values, translate, current=None):
         box = ComboBox()
@@ -218,18 +222,25 @@ class AdvancedSettingsWindow(MessageBoxBase):
         self.form.addRow(BodyLabel(label(caption)), box)
         self.inputs[key] = lambda: [v for v in values if v in box.selected_values]
 
+    def validate_ranges(self):
+        for key, (lower, upper) in self.ranges.items():
+            try:
+                reversed_bounds = self.inputs[lower]() > self.inputs[upper]()
+            except ValueError:
+                continue  # Individual fields already show their errors.
+            if reversed_bounds:
+                self.warning.setText(advanced("invalid_range").format(name=advanced(key)))
+                self.warning.show()
+                return False
+        self.warning.hide()
+        return True
+
     def validate(self):
         try:
             changes = {key: read() for key, read in self.inputs.items()}
-            for key, (lower, upper) in self.ranges.items():
-                if lower.value() > upper.value():
-                    lower.setFocus()
-                    raise ValueError(advanced("invalid_range").format(name=advanced(key)))
-                changes[f"min_{key}_num"] = lower.value()
-                changes[f"max_{key}_num"] = upper.value()
-        except ValueError as error:
-            self.warning.setText(str(error))
-            self.warning.show()
+        except ValueError:
+            return False
+        if not self.validate_ranges():
             return False
         for key, value in (changes | self.minerals).items():
             setattr(self.node, key, value)

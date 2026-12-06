@@ -1,5 +1,6 @@
 from math import isfinite
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout
 from qfluentwidgets import MessageBoxBase, TitleLabel, CaptionLabel
 
@@ -9,12 +10,47 @@ from language import tr, tr_domain
 from .fields import SettingsTreeLeave
 
 
+def validate_on_finish(box, read):
+    """Show the error in the editor and keep it pending until the user edits again."""
+    placeholder = box.placeholderText()
+    error = None
+
+    def reset_error():
+        nonlocal error
+        error = None
+        box.setPlaceholderText(placeholder)
+
+    def checked_value():
+        nonlocal error
+        if error is None:
+            try:
+                return read()
+            except ValueError as exc:
+                error = str(exc)
+                box.clear()
+                box.setPlaceholderText(error)
+        raise ValueError(error)
+
+    def finished():
+        try:
+            checked_value()
+        except ValueError:
+            pass  # The placeholder already displays the validation error.
+
+    box.textEdited.connect(reset_error)
+    box.editingFinished.connect(finished)
+    return checked_value
+
+
 class SettingsWindow(MessageBoxBase):
     def __init__(self, parent, context: SettingsTreeLeave):
         super().__init__(parent)
         self.context = context
         self.condition = getattr(context.config_obj, context.config_key)
         self.line_edits = []
+        self.advanced = cfg.config.condition_mode == "advanced"
+        if self.advanced:
+            self.widget.setFocusPolicy(Qt.ClickFocus)
 
         self.yesButton.setText(tr("common.confirm"))
         self.cancelButton.setText(tr("common.cancel"))
@@ -34,7 +70,7 @@ class SettingsWindow(MessageBoxBase):
         self.viewLayout.addLayout(self.settingsLayout)
 
         self.warningLabel = CaptionLabel(self)
-        if cfg.config.condition_mode == "advanced":
+        if self.advanced:
             self.warningLabel.setTextColor("#c42b1c", "#ff99a4")
             self.warningLabel.hide()
         self.warningLabel.setWordWrap(True)
@@ -63,34 +99,43 @@ class SettingsWindow(MessageBoxBase):
             if type_input == "liquid_float" and self.condition.oil:
                 line_edit.setText(f"{self.condition.oil / 25000:.3f}")
             line_edit.setMinimumWidth(200)
-            self.line_edits.append(line_edit)
+            def read(editor=line_edit):
+                return self._value(editor)
+
+            self.line_edits.append((line_edit, validate_on_finish(line_edit, read) if self.advanced else read))
             self.settingsLayout.addWidget(line_edit, index // 3, index % 3)
 
         for column in range(3):
             self.settingsLayout.setColumnStretch(column, 1)
 
+    def _value(self, line_edit):
+        text = line_edit.text().strip()
+        value = line_edit._type_convert(text) if text else 0
+        if value is None:
+            raise ValueError(tr("common.invalid_number"))
+        if value < 0:
+            raise ValueError(tr("common.min_value").format(value=0))
+        if line_edit.type_input == "liquid_float":
+            if text == f"{self.condition.oil / 25000:.3f}":
+                return self.condition.oil
+            scaled = round(value, 3) * 25000
+            if not isfinite(scaled):
+                raise ValueError(tr("common.invalid_number"))
+            return round(scaled)
+        return value
+
     def validate(self):
         values = {}
-        for line_edit in self.line_edits:
-            text = line_edit.text().strip()
-            value = line_edit._type_convert(text) if text else 0
-            error = None
-            if value is None or (isinstance(value, float) and not isfinite(value)):
-                error = tr("common.invalid_number")
-            elif value < 0:
-                error = tr("common.min_value").format(value=0)
-            if error is not None:
-                self.warningLabel.setText(f"{line_edit.label_box.text()}: {error}")
-                self.warningLabel.show()
+        for line_edit, read in self.line_edits:
+            try:
+                values[line_edit.config_key] = read()
+            except ValueError as error:
+                if not self.advanced:
+                    self.warningLabel.setText(f"{line_edit.label_box.text()}: {error}")
+                    self.warningLabel.show()
                 line_edit.setFocus()
                 line_edit.selectAll()
                 return False
-            if line_edit.type_input == "liquid_float":
-                if text == f"{self.condition.oil / 25000:.3f}":
-                    value = self.condition.oil
-                else:
-                    value = round(round(value, 3) * 25000)
-            values[line_edit.config_key] = value
 
         for key, value in values.items():
             setattr(self.condition, key, value)
