@@ -53,6 +53,7 @@
             "title": "GPU Settings",
             "use_gpu": "Enable GPU Acceleration",
             "local_size": "Work Group Size",
+            "local_size_help": "Sets the number of work items in each group when the GPU calculates planetary terrain.\nThe default is 256. If your GPU does not support the selected size, try a smaller value.",
             "device": "GPU Device",
             "max_gpu_workers": "Max GPU Threads",
             "benchmark": "GPU Benchmark",

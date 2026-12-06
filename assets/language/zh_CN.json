@@ -53,6 +53,7 @@
             "title": "GPU设置",
             "use_gpu": "启用GPU加速",
             "local_size": "工作组大小",
+            "local_size_help": "GPU 计算行星地形时，会把计算任务分组。这个值决定每组包含多少个工作项。\n通常保留默认值 256 即可。如果显卡不支持当前大小，可以调小后重试。",
             "device": "GPU设备",
             "max_gpu_workers": "最大GPU线程数",
             "benchmark": "GPU性能测试",

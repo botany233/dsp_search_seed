@@ -1,7 +1,7 @@
-from PySide6.QtGui import QResizeEvent, QColor
+from PySide6.QtGui import QResizeEvent, QColor, QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout
-from PySide6.QtCore import Qt
-from qfluentwidgets import SmoothScrollArea, ToolTipFilter, PixmapLabel, FluentIcon, PushButton
+from PySide6.QtCore import Qt, QRectF
+from qfluentwidgets import BodyLabel, SmoothScrollArea, ToolTipFilter, PixmapLabel, FluentIcon, PushButton
 from config import cfg
 from language import tr
 from multiprocessing import cpu_count
@@ -112,6 +112,24 @@ class ResultSettingFrame(BaseSettingFrame):
         self.mainLayout.addWidget(self.resultWriteModeSetting)
 
 
+class HelpLabel(BodyLabel):
+    def __init__(self, tooltip: str):
+        super().__init__()
+        self.setText("?")
+        self.setFixedSize(18, 18)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setToolTip(tooltip)
+        self.installEventFilter(ToolTipFilter(self, showDelay=0))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
+        painter.end()
+
+
 class GPUSettingFrame(BaseSettingFrame):
     def __init__(self, title: str | None = None, parent=None, root=None):
         super().__init__(title or tr("settings.gpu.title"), parent)
@@ -130,6 +148,8 @@ class GPUSettingFrame(BaseSettingFrame):
             tr("settings.gpu.local_size"),
             cfg_key="local_size",
         )
+        self.localSizeHelp = HelpLabel(tr("settings.gpu.local_size_help"))
+        self.localSizeSetting.labelLayout.addWidget(self.localSizeHelp)
         devices_info = get_device_info_c()
         if devices_info:
             self.gpuDeviceSetting = ComboBoxSettingItemFrame(
