@@ -33,7 +33,7 @@ def format_reserve(value):
     return f"{rounded.scaleb(-3 * index):f}{units[index]}"
 
 
-def condition_summaries(node, kind, endpoint=False):
+def condition_summaries(node, kind, endpoint=False, has_index_range=False):
     count = (advanced("max_connections") if endpoint else label("satisfy_num"), str(node.satisfy_num))
     if not node.checked:
         return [[("", advanced("disabled")), count]]
@@ -67,6 +67,9 @@ def condition_summaries(node, kind, endpoint=False):
         if lo or hi < 255:
             limits = f"{lo}–{hi}" if lo and hi < 255 else f"≥ {lo}" if lo else f"≤ {hi}"
             parts.append((advanced(f"dark_fog_{name}"), limits))
+    if has_index_range and (node.first_number, node.last_number) != (1, node.max_number):
+        value = f"[{node.first_number}, {node.last_number}]" if node.first_number <= node.last_number else advanced("empty_range")
+        parts.append((advanced(f"{kind}_index"), value))
     parts.append(count)
     compact_minerals = []
     for key in ("veins_point", "veins_amount"):
@@ -100,7 +103,7 @@ class DialogMultiComboBox(MultiComboBox):
 
 
 class AdvancedSettingsWindow(MessageBoxBase):
-    def __init__(self, parent, node, kind, title, endpoint=False):
+    def __init__(self, parent, node, kind, title, endpoint=False, has_index_range=False):
         super().__init__(parent)
         self.node = node
         self.kind = kind
@@ -130,18 +133,23 @@ class AdvancedSettingsWindow(MessageBoxBase):
             self.multi("singularity", "singularity", "singularity", traits)
             self.choice("liquid_type", label("liquid"), liquid, lambda v: tr_domain("liquids", v))
             self.choice("dsp_level", label("dsp_level"), dsp_level, lambda v: tr_domain("dsp_levels", v))
-        for key in (("base", "nest") if kind == "star" else ("base",)):
+        ranges = {"base": ("min_base_num", "max_base_num")}
+        if kind == "star":
+            ranges["nest"] = ("min_nest_num", "max_nest_num")
+        index_key = f"{kind}_index"
+        if has_index_range:
+            ranges[index_key] = ("first_number", "last_number")
+        for key, fields in ranges.items():
             row = QHBoxLayout()
             row.setSpacing(8)
-            bounds = []
-            for side, caption in (("min", "minimum"), ("max", "maximum")):
-                field = f"{side}_{key}_num"
-                box = self.number(field, int, 0, 255, default=0 if side == "min" else 255)
+            captions = ("index_start", "index_end") if key == index_key else ("minimum", "maximum")
+            limits = (1, node.max_number) if key == index_key else (0, 255)
+            for field, caption, default in zip(fields, captions, limits):
+                box = self.number(field, int, *limits, default=default)
                 row.addWidget(BodyLabel(advanced(caption)))
                 row.addWidget(box, 1)
-                bounds.append(field)
                 box.editingFinished.connect(self.validate_ranges)
-            self.ranges[key] = bounds
+            self.ranges[key] = fields
             self.form.addRow(BodyLabel(advanced(key)), row)
         title = advanced("max_connections") if endpoint else label("satisfy_num")
         self.form.addRow(BodyLabel(title), self.number("satisfy_num", int, 1, 65535, default=1))

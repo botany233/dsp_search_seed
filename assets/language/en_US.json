@@ -92,6 +92,11 @@
             "hive_tip": "Counts space hives present in this system at the start."
         },
         "advanced": {
+            "star_index": "Star number",
+            "planet_index": "Planet number",
+            "empty_range": "Empty range",
+            "index_start": "Start (inclusive)",
+            "index_end": "End (inclusive)",
             "edit": "Condition settings",
             "base": "Base count",
             "nest": "Hive count",

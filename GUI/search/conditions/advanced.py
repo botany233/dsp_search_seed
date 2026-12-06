@@ -144,10 +144,10 @@ class AdvancedConditionEditor(QWidget):
 
     def _refresh(self, item):
         if item.kind in ("star", "planet", "moon"):
-            item.summary.set_summaries(condition_summaries(item.node, item.kind, item.endpoint))
+            item.summary.set_summaries(condition_summaries(item.node, item.kind, item.endpoint, item.has_index_range))
 
     def _edit(self, item):
-        dialog = AdvancedSettingsWindow(self.window(), item.node, item.kind, item.text(0), item.endpoint)
+        dialog = AdvancedSettingsWindow(self.window(), item.node, item.kind, item.text(0), item.endpoint, item.has_index_range)
         if dialog.exec():
             self._refresh(item)
             cfg.save()
@@ -258,6 +258,7 @@ class AdvancedConditionEditor(QWidget):
     def _row(self, node, kind, parent, siblings=None, member=None, endpoint=False):
         item = QTreeWidgetItem(parent or self.tree)
         item.kind, item.node, item.endpoint = kind, node, endpoint
+        item.has_index_range = kind == "star" or (kind == "planet" and parent is not None and parent.kind == "star")
         item.siblings, item.member = siblings, member
         name = getattr(node, "custom_name", None)
         item.display_name = tr_domain("condition_names", name) if name is not None else advanced(kind)

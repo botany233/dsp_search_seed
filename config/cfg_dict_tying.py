@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field, field_validator
-from typing import Annotated, Literal
+from pydantic import BaseModel, Field, field_validator, model_validator
+from typing import Annotated, ClassVar, Literal
 from uuid import UUID, uuid4
 from multiprocessing import cpu_count
 
@@ -35,7 +35,24 @@ class VeinsCondition(BaseModel):
     bamboo_shoot_crystal: int = 0
     monopolar_magnet: int = 0
 
-class PlanetCondition(BaseModel):
+class IndexedCondition(BaseModel):
+    max_number: ClassVar[int]
+
+    @model_validator(mode="before")
+    @classmethod
+    def load_legacy_indices(cls, data):
+        if not isinstance(data, dict) or not ({"start_index", "end_index"} & data.keys()):
+            return data
+        first = int(data.get("start_index", 0)) + 1
+        last = min(int(data.get("end_index", 255)), cls.max_number)
+        # 旧半开区间可能为空，保留其匹配结果，直到用户重新选择范围。
+        if first > last:
+            first, last = 2, 1
+        return {"first_number": first, "last_number": last, **data}
+
+
+class PlanetCondition(IndexedCondition):
+    max_number: ClassVar[int] = 6
     custom_name: str = "星球条件"
     checked: bool = True
 
@@ -48,6 +65,9 @@ class PlanetCondition(BaseModel):
     dsp_level: str = "无限制"
     satisfy_num: int = 1
 
+    first_number: int = Field(default=1, ge=1, le=max_number)
+    last_number: int = Field(default=max_number, ge=1, le=max_number)
+
     min_base_num: int = Field(default=0, ge=0, le=255)
     max_base_num: int = Field(default=255, ge=0, le=255)
 
@@ -56,7 +76,8 @@ class PlanetCondition(BaseModel):
     moon_conditions: list['PlanetCondition'] = Field(default_factory=list)
     uuid: UUID = Field(default_factory=uuid4)
 
-class StarCondition(BaseModel):
+class StarCondition(IndexedCondition):
+    max_number: ClassVar[int] = 64
     custom_name: str = "恒星系条件"
     checked: bool = True
 
@@ -65,6 +86,9 @@ class StarCondition(BaseModel):
     lumino_level: float = 0.0
     distance_level: float = -1.0
     satisfy_num: int = 1
+
+    first_number: int = Field(default=1, ge=1, le=max_number)
+    last_number: int = Field(default=max_number, ge=1, le=max_number)
 
     min_base_num: int = Field(default=0, ge=0, le=255)
     max_base_num: int = Field(default=255, ge=0, le=255)

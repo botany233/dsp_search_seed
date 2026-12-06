@@ -87,11 +87,17 @@ def config_to_galaxy_condition(galaxy_cfg: GalaxyCondition) -> dict:
 #         bond_condition["satisfy_num"] = 0
 #     return bond_condition
 
+def native_index_range(condition: StarCondition | PlanetCondition) -> dict:
+    # 界面序号 [first, last] 对应 C++ 下标 [first - 1, last)。
+    return {"start_index": condition.first_number - 1, "end_index": condition.last_number}
+
+
 def config_to_star_condition(star_cfg: StarCondition) -> dict:
     star_condition = {
-        "planets": [config_to_planet_condition(planet_cfg) for planet_cfg in star_cfg.planet_condition],
+        "planets": [config_to_planet_condition(planet_cfg, under_star=True) for planet_cfg in star_cfg.planet_condition],
     }
     if star_cfg.checked:
+        star_condition.update(native_index_range(star_cfg))
         if star_cfg.min_base_num != 0:
             star_condition["min_base_num"] = star_cfg.min_base_num
         if star_cfg.max_base_num != 255:
@@ -114,11 +120,13 @@ def config_to_star_condition(star_cfg: StarCondition) -> dict:
             star_condition["satisfy_num"] = star_cfg.satisfy_num
     return star_condition
 
-def config_to_planet_condition(planet_cfg: PlanetCondition) -> dict:
+def config_to_planet_condition(planet_cfg: PlanetCondition, *, under_star: bool = False) -> dict:
     planet_condition = {
         "moons": [config_to_planet_condition(moon_cfg) for moon_cfg in planet_cfg.moon_conditions]
     }
     if planet_cfg.checked:
+        if under_star:
+            planet_condition.update(native_index_range(planet_cfg))
         if planet_cfg.min_base_num != 0:
             planet_condition["min_base_num"] = planet_cfg.min_base_num
         if planet_cfg.max_base_num != 255:

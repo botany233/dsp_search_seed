@@ -92,6 +92,11 @@
             "hive_tip": "只统计这个恒星系在开局时已有的太空巢穴。"
         },
         "advanced": {
+            "star_index": "恒星序号",
+            "planet_index": "星球序号",
+            "empty_range": "空区间",
+            "index_start": "起始（含）",
+            "index_end": "结束（含）",
             "edit": "条件设置",
             "base": "基地数量",
             "nest": "巢穴数量",
