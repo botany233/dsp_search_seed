@@ -1,8 +1,26 @@
-__all__ = ["AlwaysShowLabel", "GlowLabelBase"]
-from qfluentwidgets import FluentLabelBase, BodyLabel, getFont, CaptionLabel, isDarkTheme
-from PySide6.QtCore import Signal, QTimer
+__all__ = ["AlwaysShowLabel", "GlowLabelBase", "HelpLabel"]
+from qfluentwidgets import FluentLabelBase, BodyLabel, getFont, CaptionLabel, isDarkTheme, ToolTipFilter
+from PySide6.QtCore import Signal, QTimer, Qt, QRectF
 from PySide6.QtWidgets import QGraphicsDropShadowEffect
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
+
+
+class HelpLabel(BodyLabel):
+    def __init__(self, tooltip: str):
+        super().__init__()
+        self.setText("?")
+        self.setFixedSize(18, 18)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setToolTip(tooltip)
+        self.installEventFilter(ToolTipFilter(self, showDelay=0))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
+        painter.end()
 
 
 class AlwaysShowLabel(BodyLabel):

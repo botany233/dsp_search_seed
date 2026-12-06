@@ -1,9 +1,10 @@
 from math import isfinite
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout
 from qfluentwidgets import MessageBoxBase, TitleLabel, CaptionLabel
 
+from ...Compoents.Widgets.labels import HelpLabel
 from ...Compoents.Widgets.line_edit import LabelWithLimitLineEdit
 from config import cfg
 from language import tr, tr_domain
@@ -57,7 +58,11 @@ class SettingsWindow(MessageBoxBase):
         self.widget.setMinimumWidth(720)
 
         self.titleLabel = TitleLabel(context.display_title, self)
-        self.viewLayout.addWidget(self.titleLabel)
+        titleLayout = QHBoxLayout()
+        titleLayout.addWidget(self.titleLabel)
+        titleLayout.addWidget(HelpLabel(tr("search.condition_tree.settings.vein_terms_help")))
+        titleLayout.addStretch()
+        self.viewLayout.addLayout(titleLayout)
         if context.description is not None:
             self.subtitleLabel = CaptionLabel(context.description, self)
             self.subtitleLabel.setWordWrap(True)

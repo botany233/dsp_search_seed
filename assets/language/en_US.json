@@ -206,6 +206,7 @@
             "settings": {
                 "return": "Back",
                 "oil_rate_label": "Oil (unit: /s)",
+                "vein_terms_help": "Vein group count: Each cluster of veins of the same resource counts as one group.\nA group typically contains anywhere from a few veins to a couple dozen.\nVein count: The total number of individual veins across all groups.\nFor example, two iron groups with 12 veins each count as 24 veins.\nVein amount: The total amount you can extract from all veins of that resource.\nIn infinite resources mode, each vein holds 1 billion units.\nCrude oil is measured by its combined output per second.",
                 "galaxy_veins_point_title": "Galaxy Vein Count Filter",
                 "galaxy_veins_amount_title": "Galaxy Vein Amount Filter",
                 "star_veins_point_title": "Star System Vein Count Filter",

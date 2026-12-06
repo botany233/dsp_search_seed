@@ -1,12 +1,13 @@
-from PySide6.QtGui import QResizeEvent, QColor, QPainter
+from PySide6.QtGui import QResizeEvent, QColor
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout
-from PySide6.QtCore import Qt, QRectF
-from qfluentwidgets import BodyLabel, SmoothScrollArea, ToolTipFilter, PixmapLabel, FluentIcon, PushButton
+from PySide6.QtCore import Qt
+from qfluentwidgets import SmoothScrollArea, ToolTipFilter, PixmapLabel, FluentIcon, PushButton
 from config import cfg
 from language import tr
 from multiprocessing import cpu_count
 from CApi import get_device_info_c, set_device_id_c, get_device_id_c, set_gpu_max_worker_c
 
+from ..Compoents.Widgets.labels import HelpLabel
 from .items import (
     BaseSettingFrame,
     BaseSettingItemFrame,
@@ -110,24 +111,6 @@ class ResultSettingFrame(BaseSettingFrame):
 
         self.mainLayout.addWidget(self.nameLanguageSetting)
         self.mainLayout.addWidget(self.resultWriteModeSetting)
-
-
-class HelpLabel(BodyLabel):
-    def __init__(self, tooltip: str):
-        super().__init__()
-        self.setText("?")
-        self.setFixedSize(18, 18)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setToolTip(tooltip)
-        self.installEventFilter(ToolTipFilter(self, showDelay=0))
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(self.palette().color(self.foregroundRole()))
-        painter.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
-        painter.end()
 
 
 class GPUSettingFrame(BaseSettingFrame):

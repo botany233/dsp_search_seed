@@ -206,6 +206,7 @@
             "settings": {
                 "return": "返回",
                 "oil_rate_label": "油(单位: /s)",
+                "vein_terms_help": "矿簇数量：一个矿簇通常由几个到二十几个同种矿脉构成，并聚集在一起。\n矿脉数量：各簇中单条矿脉的总数。两簇铁矿各有 12 条矿脉，就计 24 条。\n矿脉储量：该矿物所有矿脉中可开采的资源总量。无限资源模式每个矿脉储量为10亿。原油按总产速（每秒）计算。",
                 "galaxy_veins_point_title": "星区矿脉数量筛选",
                 "galaxy_veins_amount_title": "星区矿脉储量筛选",
                 "star_veins_point_title": "恒星系矿脉数量筛选",
