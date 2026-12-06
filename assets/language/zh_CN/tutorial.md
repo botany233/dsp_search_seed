@@ -175,8 +175,8 @@ GPU性能测试：测试在指定的CPU线程数下，不同GPU线程数对地�
 <table style="width:100%; border-collapse: collapse;">
   <tr class="table-header">
     <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">性能表格(seed/s)</th>
-    <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">级别1</th>
-    <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">级别2</th>
+    <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">级别1-快速</th>
+    <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">级别2-快速</th>
     <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">级别3-快速</th>
     <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">级别3-标准</th>
     <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">级别4-标准</th>
@@ -186,24 +186,24 @@ GPU性能测试：测试在指定的CPU线程数下，不同GPU线程数对地�
   </tr>
   <tr>
     <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">CPU(Ultra 7 155H)</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">322792</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">92074</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">62055</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">35356</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">154.44</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">245016</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">135186</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">64385</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">310564</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">93133</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">64338</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">42779</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">225.08</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">252939</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">139948</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">106620</td>
   </tr>
 </table>
 
-- 级别1：蓝巨（B型或O型）至少3颗，且B型蓝巨星少于2颗
-- 级别2：以下三项至少满足两项：水世界至少6颗、具有至少3个卫星的气态巨星至少2颗、蓝巨（B型或O型）至少3颗
-- 级别3：油×250 + 磁石矿脉×250
-- 级别4：铁矿脉×30000
-- 更好的出生点：初始恒星系存在气态巨星且其中一卫星为地中海，另一卫星为有刺笋结晶和可燃冰的贫瘠荒漠
-- 全珍奇硬飞：星区磁石矿脉×80 + 刺笋结晶矿脉×400，初始星球5光年内的O型恒星系存在气态巨星、潮汐锁定、全包星、水和硫酸、除磁石外全珍奇
-- 全珍奇磁石：星区磁石矿脉x120，某一O型恒星系存在高产气巨、全接收星、水和硫酸、除磁石外全珍奇，同时最近的磁石星球距离小于12光年
+- 级别1：以下四项至少满足三项：B型和O型蓝巨星合计至少3颗、O型蓝巨星至少2颗、至少20个恒星系没有初始太空巢穴、至少40个恒星系各自最多有1个初始太空巢穴。
+- 级别2：以下三项至少满足两项：至少5颗水世界各自最多有5个初始地面基地、至少2颗气态巨星（含高产气巨）各有至少3颗卫星、B型和O型蓝巨星合计至少3颗。
+- 级别3：星区内油井和单极磁石矿脉各至少250个。
+- 级别4：星区内铁矿脉和铜矿脉各至少30000个。
+- 更好的出生点：出生星系内的同一颗气态巨星、高产气巨或冰巨星，同时拥有一颗地中海卫星和一颗兼有刺笋结晶与可燃冰的贫瘠荒漠卫星。
+- 全珍奇硬飞：星区内至少有100个单极磁石矿脉和400个刺笋结晶矿脉。距出生恒星8光年以内至少有一个O型恒星系，初始太空巢穴最多1个，第一颗行星为永昼永夜潮汐锁定，第二颗为全接收星。该星系还须有气态巨星（含高产气巨）、水、硫酸、油及除单极磁石外的全部珍奇资源。
+- 全珍奇磁石：星区内至少有100个单极磁石矿脉。至少有一个O型恒星系没有初始太空巢穴，且有气态巨星（含高产气巨）、全接收星、水、硫酸、油及除单极磁石外的全部珍奇资源。距该星系12光年以内须有含单极磁石的星球。
 
 ## 查看器性能
 查看器排序性能表格如下，均为64星情况。种子信息导出速度与自定义-标准模式近似：

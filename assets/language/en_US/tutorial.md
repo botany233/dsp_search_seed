@@ -175,8 +175,8 @@ The searcher no longer uses GPU computation. The performance table is shown belo
 <table style="width:100%; border-collapse: collapse;">
   <tr class="table-header">
     <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">Performance Table (seed/s)</th>
-    <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">Level 1</th>
-    <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">Level 2</th>
+    <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">Level 1 - Quick</th>
+    <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">Level 2 - Quick</th>
     <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">Level 3 - Quick</th>
     <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">Level 3 - Standard</th>
     <th style="border: 1px solid #ddd; padding: 10px; text-align: center;">Level 4 - Standard</th>
@@ -186,24 +186,24 @@ The searcher no longer uses GPU computation. The performance table is shown belo
   </tr>
   <tr>
     <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">CPU(Ultra 7 155H)</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">322792</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">92074</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">62055</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">35356</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">154.44</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">245016</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">135186</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">64385</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">310564</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">93133</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">64338</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">42779</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">225.08</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">252939</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">139948</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">106620</td>
   </tr>
 </table>
 
-- Level 1: at least 3 Blue Giants (B Type or O Type), with fewer than 2 B Type Blue Giants
-- Level 2: at least two of the following three conditions: at least 6 Aquatica planets; at least 2 Gas Giants with at least 3 satellites each; at least 3 Blue Giants (B Type or O Type)
-- Level 3: Oil x250 + Unipolar Magnet veins x250
-- Level 4: Iron veins x30000
-- Better Starting System: the initial star system has a Gas Giant, one of its satellites is Mediterranean, and another satellite is Desolus with Stalagmite Crystal and Fire Ice
-- All Rares Hard Flight: galaxy Unipolar Magnet veins x80 + Stalagmite Crystal veins x400; within max distance 5, an O Type Star system has a Gas Giant, Tidal Locking, a Full Cover Planet, Water and Sulfuric Acid, and all rare resources except Unipolar Magnet
-- All Rares Magnet: galaxy Unipolar Magnet veins x120; an O Type Star system has a High-Yield Gas Giant, a Full Receive Planet, Water and Sulfuric Acid, and all rare resources except Unipolar Magnet, while the nearest Unipolar Magnet planet is within 12 light-years
+- Level 1 requires at least three of the following four conditions: at least 3 B- or O-type Blue Giants in total, at least 2 O-type Blue Giants, at least 20 systems with no initial space hives, and at least 40 systems with at most 1 initial space hive each.
+- Level 2 requires at least two of the following three conditions: at least 5 Aquatica planets with at most 5 initial ground bases each, at least 2 Gas Giants (including High-Yield Gas Giants) with at least 3 moons each, and at least 3 B- or O-type Blue Giants in total.
+- Level 3 requires at least 250 oil seeps and 250 Unipolar Magnet veins across the galaxy.
+- Level 4 requires at least 30,000 Iron veins and 30,000 Copper veins across the galaxy.
+- Better Starting System requires a Gas Giant, High-Yield Gas Giant, or Ice Giant in the starting system with both a Mediterranean moon and a Desolus moon containing Stalagmite Crystal and Fire Ice.
+- All Rares Hard Flight requires at least 100 Unipolar Magnet veins and 400 Stalagmite Crystal veins across the galaxy. An O-type system within 8 light-years of the starting star must have at most 1 initial space hive. Its first planet must be tidally locked with permanent day and night, and its second must be a Full Receive Planet. The system must also have a Gas Giant (including High-Yield Gas Giants), Water, Sulfuric Acid, Oil, and every rare resource except Unipolar Magnet.
+- All Rares Magnet requires at least 100 Unipolar Magnet veins across the galaxy. An O-type system with no initial space hives must have a Gas Giant (including High-Yield Gas Giants), a Full Receive Planet, Water, Sulfuric Acid, Oil, and every rare resource except Unipolar Magnet. A planet with Unipolar Magnet must be within 12 light-years of that system.
 
 ## Viewer Performance
 The viewer sorting performance table is shown below. All results are for 64-star galaxies. Seed information export speed is similar to Custom - Standard Mode:
