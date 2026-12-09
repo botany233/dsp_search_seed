@@ -43,7 +43,7 @@ for round_index in range(4):
             raise RuntimeError(f"{name} 第{round_index + 1}轮种子数量不一致：预期{results[0][2]}，实际{result_count}")
         results.append((flag, speed, result_count))
         print(f"{name} 完成，用时{flag:.2f}s，找到{result_count}个种子，速度{speed:.3f}seed/s")
-    # exit(0) # 只跑一轮，方便调试
+    exit(0) # 只跑一轮，方便调试
 
 print("最终结果（第2~4轮均值）")
 for name, *_ in galaxy_conditions:

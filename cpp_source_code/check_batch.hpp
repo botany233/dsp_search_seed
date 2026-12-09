@@ -363,6 +363,17 @@ public:
 	}
 };
 
+static inline void configure_search_thread() {
+	HANDLE thread = GetCurrentThread();
+	SetThreadPriority(thread,THREAD_PRIORITY_BELOW_NORMAL);
+	// 显式请求 HighQoS，让搜索线程在保持较低优先级的同时仍可利用大核。
+	THREAD_POWER_THROTTLING_STATE state{};
+	state.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+	state.ControlMask = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+	state.StateMask = 0;
+	SetThreadInformation(thread,ThreadPowerThrottling,&state,sizeof(state));
+}
+
 class CheckPreciseManager {
 protected:
 	std::mutex task_mtx;
@@ -390,7 +401,6 @@ protected:
 	std::jthread task_thread;
 
 	void task_generator(std::stop_token token) {
-		SetThreadPriorityBoost(GetCurrentThread(),TRUE);
 		seed_manager->reset_index();
 		while(true) {
 			std::unique_lock lck(task_mtx);
@@ -413,8 +423,7 @@ protected:
 	}
 
 	void search_func(std::stop_token token) {
-		SetThreadPriorityBoost(GetCurrentThread(),TRUE);
-		SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
+		configure_search_thread();
 		WorkSpace workspace;
 		SeedStruct seed = search_seed;
 		seed.is_combat_mode = seed.is_combat_mode && galaxy_condition.need_combat;
@@ -588,8 +597,7 @@ protected:
 	std::vector<std::jthread> search_threads;
 
 	void search_func(std::stop_token token) {
-		SetThreadPriorityBoost(GetCurrentThread(),TRUE);
-		SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
+		configure_search_thread();
 		WorkSpace workspace;
 		workspace.galaxy.max_position = max_position;
 		SeedStruct seed = search_seed;

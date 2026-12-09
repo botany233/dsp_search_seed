@@ -317,7 +317,6 @@ GalaxyData get_galaxy_data_fast(const SeedStruct& seed,bool quick,int gen_planet
 {
 	GalaxyClassSimple galaxy;
 	galaxy.init(seed);
-	galaxy.ready_for_level2_check();
 	galaxy.ensure_star_position();
 	const int count = gen_planet_num < 0 ? seed.star_num : std::min(gen_planet_num,int(seed.star_num));
 	for(int i=0;i<count;++i) {
@@ -341,6 +340,7 @@ GalaxyData get_galaxy_data_fast(const SeedStruct& seed,bool quick,int gen_planet
 
 	galaxy_data.stars.reserve(seed.star_num);
 	for(StarClassSimple& star: galaxy.stars) {
+		star.ensure_star();
 		StarData star_data{};
 		star_data.star_index = star.index;
 		if(seed.is_combat_mode) {

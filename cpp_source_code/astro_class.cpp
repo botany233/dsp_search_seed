@@ -1,5 +1,6 @@
 // Original 2022 Copyright https://github.com/crazyyao0.
 // Modified by https://github.com/botany233 on 2026.2
+#include <bit>
 #include <future>
 #include <stdexcept>
 #include <mutex>
@@ -8,6 +9,34 @@
 #include "PlanetAlgorithm.hpp"
 #include "src/RandomTable.hpp"
 #include "src/SystemRandom.hpp"
+
+static bool matches_theme_distribution(const ThemeProto& theme,EPlanetType type,bool birth_star) {
+	if(birth_star && type == EPlanetType::Ocean)
+		return theme.Distribute == EThemeDistribute::Birth;
+	return theme.PlanetType == type && (theme.Distribute == EThemeDistribute::Default ||
+		(!birth_star && theme.Distribute == EThemeDistribute::Interstellar));
+}
+
+static uint32_t possible_planet_type_mask(EPlanetType type,bool birth_star) {
+	constexpr std::size_t type_count = static_cast<std::size_t>(EPlanetType::Gas) + 1;
+	using TypeMasks = std::array<std::array<uint32_t,type_count>,2>;
+	static const TypeMasks masks = [] {
+		TypeMasks result{};
+		for(int id : LDB.themeIds) {
+			const ThemeProto& theme = LDB.Select(id);
+			const uint32_t bit = uint32_t{1} << theme.TypeId;
+			for(std::size_t i = 0; i < type_count; ++i) {
+				for(int birth = 0; birth < 2; ++birth) {
+					// 温度和前序主题去重可能耗尽首选候选，此时还会回退到荒漠主题。
+					if(theme.PlanetType == EPlanetType::Desert || matches_theme_distribution(theme,static_cast<EPlanetType>(i),birth != 0))
+						result[birth][i] |= bit;
+				}
+			}
+		}
+		return result;
+	}();
+	return masks[birth_star][static_cast<std::size_t>(type)];
+}
 
 bool PlanetClassSimple::ensure_theme() {
 	if(state & EPlanetState::Theme)
@@ -40,17 +69,15 @@ void PlanetClassSimple::generate_theme() {
 	{
 		const ThemeProto& themeProto = LDB.Select(themeIds[index1]);
 		bool flag1 = false;
-		if(star->index == 0 && this->type == EPlanetType::Ocean)
+		if(matches_theme_distribution(themeProto,this->type,star->index == 0))
 		{
-			if(themeProto.Distribute == EThemeDistribute::Birth)
+			if(star->index == 0 && this->type == EPlanetType::Ocean)
 				flag1 = true;
-		} else if(themeProto.PlanetType == this->type &&
-			(themeProto.Distribute == EThemeDistribute::Default ||
-				(star->index != 0 && themeProto.Distribute == EThemeDistribute::Interstellar)))
-		{
-			flag1 = ((double)themeProto.Temperature * (double)temperatureBias >= -static_cast<double>(0.1f));
-			if(((double)Mathf.Abs(themeProto.Temperature) < 0.5) && themeProto.PlanetType == EPlanetType::Desert)
-				flag1 = ((double)Mathf.Abs(temperatureBias) < (double)Mathf.Abs(themeProto.Temperature) + static_cast<double>(0.1f));
+			else {
+				flag1 = ((double)themeProto.Temperature * (double)temperatureBias >= -static_cast<double>(0.1f));
+				if(((double)Mathf.Abs(themeProto.Temperature) < 0.5) && themeProto.PlanetType == EPlanetType::Desert)
+					flag1 = ((double)Mathf.Abs(temperatureBias) < (double)Mathf.Abs(themeProto.Temperature) + static_cast<double>(0.1f));
+			}
 		}
 		if(flag1)
 		{
@@ -120,7 +147,7 @@ void PlanetClassSimple::generate_theme() {
 			this->dsp_level = 0;
 	}
 	this->type_id = themeProto1.TypeId;
-	this->type_mask = 1 << themeProto1.TypeId;
+	this->type_mask = uint32_t{1} << themeProto1.TypeId;
 	this->vein_mask = (type == EPlanetType::Gas)? 0 : (planet_veins_mask[themeProto1.ID - 1] | star_veins_mask[star->type_id]);
 	if(type == EPlanetType::Gas)
 		state |= EPlanetState::RealVein;
@@ -380,7 +407,6 @@ void PlanetClassSimple::init(StarClassSimple& parent,int index,int orbitAround,i
 	StarClassSimple& star = parent;
 	planet.singularity = 0;
 	planet.waterItemId = planet.dsp_level = 0;
-	planet.type_mask = 0;
 	planet.theme = planet.algoId = 0;
 	planet.orbitRadius = 1.0f;
 	planet.mod_x = planet.mod_y = 0.0;
@@ -501,6 +527,7 @@ void PlanetClassSimple::init(StarClassSimple& parent,int index,int orbitAround,i
 		}
 	}
 	planet.temperatureBias = planet_temperatureBias;
+	planet.type_mask = possible_planet_type_mask(planet.type,star.index == 0);
 }
 
 static float RandNormal(float averageValue,float standardDeviation,double r1,double r2) {
@@ -530,14 +557,65 @@ static uint8_t get_star_type_id(const EStarType type, const ESpectrType spectr) 
 	}
 }
 
-void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarType needtype,ESpectrType needSpectr) {
+void StarClassSimple::init(GalaxyClassSimple& parent,int star_index,int star_seed,EStarType requested_type,ESpectrType requested_spectr) {
+	index = star_index;
+	planet_num = 0;
+	id = index + 1;
+	seed = star_seed;
+	galaxy = &parent;
+	type = requested_type;
+	spectr = requested_spectr;
+	state = EStarState::None;
+	position = uPosition = VectorLF3::zero();
+	distance = index == 0 ? 0.0f : 2.0f;
+	resourceCoef = index == 0 ? 0.6f : 0.0f;
+
+	constexpr uint32_t white_dwarf = uint32_t{1} << 14;
+	constexpr uint32_t neutron_star = uint32_t{1} << 15;
+	constexpr uint32_t black_hole = uint32_t{1} << 16;
+	constexpr uint32_t all_spectra = (uint32_t{1} << ESpectrType::X) - 1;
+	if(index == 0) {
+		// 出生星的质量和年龄始终落在主序 G 型范围内。
+		type_mask = uint32_t{1} << ESpectrType::G;
+		return;
+	}
+	switch(requested_type) {
+	case EStarType::BlackHole:
+		type_mask = black_hole;
+		break;
+	case EStarType::NeutronStar:
+		// 质量的上端舍入后可达到 18。
+		type_mask = neutron_star | black_hole;
+		break;
+	case EStarType::WhiteDwarf:
+		// 质量最多为 6，与中子星的分界为 7。
+		type_mask = white_dwarf;
+		break;
+	case EStarType::GiantStar:
+		// 年龄的上端舍入后可达到 1，此时按质量生成致密星。
+		if(requested_spectr == ESpectrType::M)
+			type_mask = (uint32_t{1} << (ESpectrType::M + 7)) | white_dwarf;
+		else if(requested_spectr == ESpectrType::O)
+			type_mask = (uint32_t{1} << (ESpectrType::O + 7)) | black_hole;
+		else
+			type_mask = (all_spectra << 7) | white_dwarf | neutron_star | black_hole;
+		break;
+	default:
+		// 固定 M/O 的质量区间在温度换算后仍落在对应谱型内。
+		type_mask = requested_spectr == ESpectrType::X ? all_spectra : uint32_t{1} << requested_spectr;
+		break;
+	}
+}
+
+void StarClassSimple::ensure_star() {
+	if(state & EStarState::Initialized)
+		return;
+	const EStarType needtype = type;
+	const ESpectrType needSpectr = spectr;
 	StarClassSimple& star = *this;
-	star.galaxy = &parent;
+	const GalaxyClassSimple& parent = *galaxy;
 	star.type = EStarType::MainSeqStar;
 	star.spectr = ESpectrType::X;
-	star.resourceCoef = 0.0f;
-	star.position = VectorLF3::zero();
-	star.uPosition = VectorLF3::zero();
 	star.luminosity = star.radius = star.habitableRadius = star.orbitScaler = 1.0f;
 	star.dysonRadius = 10.0f;
 	star.state = parent.is_combat_mode ? EStarState::None : (EStarState::DarkFogNest | EStarState::DarkFogBase);
@@ -551,9 +629,6 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 	if(index == 0)
 		init_birth(seed);
 	else {
-		star.index = index;
-		star.id = index + 1;
-		star.seed = seed;
 		DotNet35Random dotNet35Random1(seed);
 		int seed1 = dotNet35Random1.Next();
 		int Seed = dotNet35Random1.Next();
@@ -649,23 +724,17 @@ void StarClassSimple::init(GalaxyClassSimple& parent,int index,int seed,EStarTyp
 			dysonRadius = (float)((double)radius * 1200 * 1.5 / 40000.0);
 		star.dysonRadius = std::round(dysonRadius * 800) * 100;
 		star.luminosity = Mathf.Round((float)Math.Pow(star.luminosity,0.33000001311302185) * 1000.0f) / 1000.0f; //必须在SetStarAge之后再修正
-		star.distance = 2.0f;
 		}
 	star.type_id = get_star_type_id(star.type, star.spectr);
 	star.type_mask = uint32_t{1} << star.type_id;
+	star.state |= EStarState::Initialized;
 }
 
 void StarClassSimple::init_birth(int seed) {
 	StarClassSimple& birthStar = *this;
-	birthStar.index = 0;
-	birthStar.id = 1;
-	birthStar.seed = seed;
-	birthStar.resourceCoef = 0.6f;
 	DotNet35Random dotNet35Random1(seed);
 	int seed1 = dotNet35Random1.Next();
 	int Seed = dotNet35Random1.Next();
-	birthStar.position = VectorLF3::zero();
-	birthStar.uPosition = VectorLF3::zero();
 	DotNet35Random dotNet35Random2(Seed);
 	double r1 = dotNet35Random2.NextDouble();
 	double r2 = dotNet35Random2.NextDouble();
@@ -702,12 +771,13 @@ void StarClassSimple::init_birth(int seed) {
 		dysonRadius = (float)((double)radius * 1200 * 1.5 / 40000.0);
 	birthStar.dysonRadius = std::round(dysonRadius * 800) * 100;
 	birthStar.luminosity = Mathf.Round((float)Math.Pow(birthStar.luminosity,0.33000001311302185) * 1000.0f) / 1000.0f; //必须在SetStarAge之后再修正
-	birthStar.distance = 0.0f;
 }
 
 void StarClassSimple::init_planets() {
-	if(state & EStarState::Planets)
-		return;
+	ensure_planet_count();
+	const std::size_t offset = galaxy->planets.size();
+	galaxy->planets.resize(offset + planet_num);
+	planets = std::span<PlanetClassSimple>(galaxy->planets.data() + offset,planet_num);
 	// 调用者保证前序恒星已完成行星初始化，宜居数量可直接沿用星系累计值。
 	DotNet35Random dotNet35Random1(this->seed);
 	dotNet35Random1.Next();
@@ -721,7 +791,6 @@ void StarClassSimple::init_planets() {
 	double num5 = dotNet35Random2.NextDouble();
 	double num6 = dotNet35Random2.NextDouble() * 0.2 + 0.9;
 	double num7 = dotNet35Random2.NextDouble() * 0.2 + 0.9;
-	int planet_count = planet_num;
 	if(this->type == EStarType::BlackHole)
 	{
 		int info_seed = dotNet35Random2.Next();
@@ -832,7 +901,7 @@ void StarClassSimple::init_planets() {
 			pGas[2] = 0.0;
 		} else if(this->spectr == ESpectrType::M)
 		{
-			if(planet_count <= 3)
+			if(planet_num <= 3)
 			{
 				pGas[0] = 0.2;
 				pGas[1] = 0.2;
@@ -844,7 +913,7 @@ void StarClassSimple::init_planets() {
 			}
 		} else if(this->spectr == ESpectrType::K)
 		{
-			if(planet_count <= 3)
+			if(planet_num <= 3)
 			{
 				pGas[0] = 0.18;
 				pGas[1] = 0.18;
@@ -857,7 +926,7 @@ void StarClassSimple::init_planets() {
 			}
 		} else if(this->spectr == ESpectrType::G)
 		{
-			if(planet_count <= 3)
+			if(planet_num <= 3)
 			{
 				pGas[0] = 0.18;
 				pGas[1] = 0.18;
@@ -870,7 +939,7 @@ void StarClassSimple::init_planets() {
 			}
 		} else if(this->spectr == ESpectrType::F)
 		{
-			if(planet_count <= 3)
+			if(planet_num <= 3)
 			{
 				pGas[0] = 0.2;
 				pGas[1] = 0.2;
@@ -883,7 +952,7 @@ void StarClassSimple::init_planets() {
 			}
 		} else if(this->spectr == ESpectrType::A)
 		{
-			if(planet_count <= 3)
+			if(planet_num <= 3)
 			{
 				pGas[0] = 0.2;
 				pGas[1] = 0.2;
@@ -896,7 +965,7 @@ void StarClassSimple::init_planets() {
 			}
 		} else if(this->spectr == ESpectrType::B)
 		{
-			if(planet_count <= 3)
+			if(planet_num <= 3)
 			{
 				pGas[0] = 0.2;
 				pGas[1] = 0.2;
@@ -921,7 +990,7 @@ void StarClassSimple::init_planets() {
 		int num9 = 0;
 		int orbitAround = 0;
 		int num10 = 1;
-		for(int index = 0; index < planet_count; ++index)
+		for(int index = 0; index < planet_num; ++index)
 		{
 			int info_seed = dotNet35Random2.Next();
 			int gen_seed = dotNet35Random2.Next();
@@ -931,7 +1000,7 @@ void StarClassSimple::init_planets() {
 			if(orbitAround == 0)
 			{
 				++num8;
-				if(index < planet_count - 1 && (num11 < pGas[index]))
+				if(index < planet_num - 1 && (num11 < pGas[index]))
 				{
 					gasGiant = true;
 					if(num10 < 3)
@@ -939,7 +1008,7 @@ void StarClassSimple::init_planets() {
 				}
 				for(; this->index != 0 || num10 != 3; ++num10)
 				{
-					int num13 = planet_count - index;
+					int num13 = planet_num - index;
 					int num14 = 9 - num10;
 					if(num14 > num13)
 					{
@@ -974,7 +1043,7 @@ void StarClassSimple::init_planets() {
 	state |= EStarState::Planets;
 	// 整颗恒星完成后才发布前缀，判断器不会访问尚未 init 的行星槽位。
 	galaxy->generated_stars = this->index+1;
-	galaxy->generated_planets += planet_count;
+	galaxy->generated_planets += planet_num;
 }
 
 void StarClassSimple::set_vein_mask() {
@@ -1102,6 +1171,7 @@ static void generate_initial_nests(StarClassSimple& star,bool is_birth_star,floa
 }
 
 void StarClassSimple::ensure_nest() {
+	ensure_star();
 	if(state & EStarState::DarkFogNest)
 		return;
 	if(galaxy->is_combat_mode) {
@@ -1387,7 +1457,7 @@ void GalaxyClassSimple::init(const SeedStruct& input) {
 	real_veins_point.fill(0);
 	real_veins_amount.fill(0);
 	birthPlanetId = 0;
-	planetCount = 0;
+	planet_count = 0;
 	seed = galaxySeed;
 	starCount = starNum;
 	resource_multiplier = resource_rate;
@@ -1399,6 +1469,8 @@ void GalaxyClassSimple::init(const SeedStruct& input) {
 	dotNet35Random.Next();
 	stars.clear();
 	planets.clear();
+	// 每颗恒星最多六颗行星，预留容量以保持行星指针和 span 稳定。
+	planets.reserve(std::size_t(starCount) * 6);
 	stars.resize(starCount);
 	habitableCount = 0;
 	float num1 = (float)dotNet35Random.NextDouble();
@@ -1460,55 +1532,73 @@ static int get_star_planet_num(const StarClassSimple& star) {
 	}
 }
 
-void GalaxyClassSimple::ready_for_level2_check() {
-	for(StarClassSimple& star : stars) {
-		star.planet_num = get_star_planet_num(star);
-		planetCount += star.planet_num;
-	}
-	// resize 只建立空行星对象；字段和资源缓存留给行星 init 写入。
-	// 先结束旧对象生命周期，扩容时不搬运可能尚未初始化的字段。
-	planets.resize(planetCount);
-	int offset = 0;
-	for(StarClassSimple& star : stars) {
-		star.planets = std::span<PlanetClassSimple>(planets.data()+offset,star.planet_num);
-		offset += star.planet_num;
+void StarClassSimple::ensure_planet_count() {
+	if(planet_num == 0) {
+		ensure_star();
+		planet_num = get_star_planet_num(*this);
 	}
 }
 
-static bool CheckCollision(int cur_num,double* x1,double* y1,double* z1,double x,double y,double z,double min_dist_square) {
-	#ifdef __AVX2__
-	const __m256d vx = _mm256_set1_pd(x);
-	const __m256d vy = _mm256_set1_pd(y);
-	const __m256d vz = _mm256_set1_pd(z);
-	const __m256d v_thresh = _mm256_set1_pd(min_dist_square);
+void GalaxyClassSimple::ensure_planet_count() {
+	if(planet_count == 0)
+		for(StarClassSimple& star : stars) {
+			star.ensure_planet_count();
+			planet_count += star.planet_num;
+		}
+}
 
-	for(int i = (cur_num - 1) & ~3; i >= 0; i -= 4) {
-		__m256d dx = _mm256_loadu_pd(x1 + i);
-		__m256d dy = _mm256_loadu_pd(y1 + i);
-		__m256d dz = _mm256_loadu_pd(z1 + i);
+struct StarPositionScratch {
+	double x[256]{},y[256]{},z[256]{};
+#ifdef __AVX2__
+	alignas(32) float fx[256]{},fy[256]{},fz[256]{};
+#endif
+	void store(int i,double px,double py,double pz) {
+		x[i] = px;
+		y[i] = py;
+		z[i] = pz;
+#ifdef __AVX2__
+		fx[i] = static_cast<float>(px);
+		fy[i] = static_cast<float>(py);
+		fz[i] = static_cast<float>(pz);
+#endif
+	}
+};
 
-		dx = _mm256_sub_pd(vx,dx);
-		dy = _mm256_sub_pd(vy,dy);
-		dz = _mm256_sub_pd(vz,dz);
-
-		__m256d dist = _mm256_mul_pd(dx,dx);
-		dist = _mm256_add_pd(dist,_mm256_mul_pd(dy,dy));
-		dist = _mm256_add_pd(dist,_mm256_mul_pd(dz,dz));
-
-		__m256d cmp = _mm256_cmp_pd(dist,v_thresh,_CMP_LT_OQ);
-		if(_mm256_movemask_pd(cmp) != 0)
+static bool CheckCollision(int count,const StarPositionScratch& points,double x,double y,double z,double min_dist_square) {
+#ifdef __AVX2__
+	const __m256 vx = _mm256_set1_ps(static_cast<float>(x));
+	const __m256 vy = _mm256_set1_ps(static_cast<float>(y));
+	const __m256 vz = _mm256_set1_ps(static_cast<float>(z));
+	// 坐标绝对值小于 1024，距离 2 附近的平方和向上舍入误差小于 0.001。
+	const __m256 limit = _mm256_set1_ps(static_cast<float>(min_dist_square) + 0.001f);
+	for(int base = (count-1) & ~7;base >= 0;base -= 8) {
+		const __m256 dx = _mm256_sub_ps(vx,_mm256_load_ps(points.fx+base));
+		const __m256 dy = _mm256_sub_ps(vy,_mm256_load_ps(points.fy+base));
+		const __m256 dz = _mm256_sub_ps(vz,_mm256_load_ps(points.fz+base));
+		const __m256 xy = _mm256_add_ps(_mm256_mul_ps(dx,dx),_mm256_mul_ps(dy,dy));
+		const __m256 square = _mm256_add_ps(xy,_mm256_mul_ps(dz,dz));
+		unsigned int mask = _mm256_movemask_ps(_mm256_cmp_ps(square,limit,_CMP_LT_OQ));
+		while(mask) {
+			const int i = base + std::countr_zero(mask);
+			if(i >= count)
+				break;
+			const double ex = x - points.x[i];
+			const double ey = y - points.y[i];
+			const double ez = z - points.z[i];
+			if(ex*ex + ey*ey + ez*ez < min_dist_square)
+				return true;
+			mask &= mask-1;
+		}
+	}
+#else
+	for(int i = 0;i < count;++i) {
+		const double dx = x - points.x[i];
+		const double dy = y - points.y[i];
+		const double dz = z - points.z[i];
+		if(dx*dx + dy*dy + dz*dz < min_dist_square)
 			return true;
 	}
-	#else
-	for(int i=0;i<cur_num;i++) {
-		double dx = x - x1[i];
-		double dy = y - y1[i];
-		double dz = z - z1[i];
-		double dist_square = dx * dx + dy * dy + dz * dz;
-		if(dist_square < min_dist_square)
-			return true;
-	}
-	#endif
+#endif
 	return false;
 }
 
@@ -1519,7 +1609,7 @@ static std::shared_ptr<const StarPositionData> generate_star_positions(int seed,
 	constexpr double minStepLen = 2.3;
 	constexpr double maxStepLen = 3.5;
 	constexpr double flatten = 0.18;
-	double x1[256] = {0},y1[256] = {0},z1[256] = {0};
+	StarPositionScratch points;
 	double x2[8],y2[8],z2[8];
 	int cur_num = 1;
 	int cur_num_2 = 0;
@@ -1547,11 +1637,9 @@ static std::shared_ptr<const StarPositionData> generate_star_positions(int seed,
 				double x = num7 * num12;
 				double y = num8 * num12;
 				double z = num9 * num12;
-				if(!CheckCollision(cur_num,x1,y1,z1,x,y,z,minDistSquare))
+				if(!CheckCollision(cur_num,points,x,y,z,minDistSquare))
 				{
-					x1[cur_num] = x;
-					y1[cur_num] = y;
-					z1[cur_num] = z;
+					points.store(cur_num,x,y,z);
 					x2[cur_num_2] = x;
 					y2[cur_num_2] = y;
 					z2[cur_num_2] = z;
@@ -1584,14 +1672,12 @@ static std::shared_ptr<const StarPositionData> generate_star_positions(int seed,
 						double x = x2[index] + num15 * num20;
 						double y = y2[index] + num16 * num20;
 						double z = z2[index] + num17 * num20;
-						if(!CheckCollision(cur_num,x1,y1,z1,x,y,z,minDistSquare))
+						if(!CheckCollision(cur_num,points,x,y,z,minDistSquare))
 						{
 							x2[index] = x;
 							y2[index] = y;
 							z2[index] = z;
-							x1[cur_num] = x;
-							y1[cur_num] = y;
-							z1[cur_num] = z;
+							points.store(cur_num,x,y,z);
 							cur_num++;
 							if(cur_num >= maxCount)
 								goto finish_label;
@@ -1610,7 +1696,7 @@ static std::shared_ptr<const StarPositionData> generate_star_positions(int seed,
 	data->seed_id = seed;
 	data->valid_position_num = static_cast<std::uint8_t>(target_count);
 	for(int i = 0;i < target_count;++i)
-		data->positions[i] = VectorLF3(x1[i*4],y1[i*4],z1[i*4]);
+		data->positions[i] = VectorLF3(points.x[i*4],points.y[i*4],points.z[i*4]);
 	return data;
 }
 

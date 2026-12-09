@@ -214,8 +214,66 @@ protected:
 	// 内置主题的矿点系数最大为 5，随机点数系数最大为 24。
 	static constexpr int vein_point_capacity = 5 * 24;
 
-	static bool vein_group_too_close(const std::array<Vector3,vein_group_capacity>& centers,int count,const Vector3& candidate,float min_distance_squared) {
-		for(int i = 0;i < count;++i) {
+	// 中心按轴存放；只读取已写入的前 count 项。
+	struct VeinGroupCenters {
+		alignas(16) std::array<float,vein_group_capacity> x,y,z;
+
+		void set(int i,const Vector3& point) {
+			x[i] = point.x;
+			y[i] = point.y;
+			z[i] = point.z;
+		}
+
+		Vector3 operator[](int i) const {
+			return Vector3(x[i],y[i],z[i]);
+		}
+	};
+
+	static bool vein_point_too_close(const std::array<Vector2,vein_point_capacity>& points,int count,const Vector2& candidate) {
+		int i = 0;
+#ifdef __AVX2__
+		static_assert(sizeof(Vector2) == 2 * sizeof(float));
+		const __m128 xy = _mm_setr_ps(candidate.x,candidate.y,candidate.x,candidate.y);
+		for(;i + 4 <= count;i += 4) {
+			// 直接读取四个连续的矿点，按 Vector2 的精度作差、求平方和并舍入。
+			__m128 first,second;
+			std::memcpy(&first,points.data() + i,sizeof(first));
+			std::memcpy(&second,points.data() + i + 2,sizeof(second));
+			first = _mm_sub_ps(first,xy);
+			second = _mm_sub_ps(second,xy);
+			const __m256d dx = _mm256_cvtps_pd(_mm_shuffle_ps(first,second,_MM_SHUFFLE(2,0,2,0)));
+			const __m256d dy = _mm256_cvtps_pd(_mm_shuffle_ps(first,second,_MM_SHUFFLE(3,1,3,1)));
+			const __m128 square = _mm256_cvtpd_ps(_mm256_add_pd(_mm256_mul_pd(dx,dx),_mm256_mul_pd(dy,dy)));
+			if(_mm_movemask_ps(_mm_cmplt_ps(square,_mm_set1_ps(0.85f))))
+				return true;
+		}
+#endif
+		for(;i < count;++i) {
+			if((points[i] - candidate).sqrMagnitude() < 0.85f)
+				return true;
+		}
+		return false;
+	}
+
+	static bool vein_group_too_close(const VeinGroupCenters& centers,int count,const Vector3& candidate,float min_distance_squared) {
+		int i = 0;
+#ifdef __AVX2__
+		const __m128 cx = _mm_set1_ps(candidate.x);
+		const __m128 cy = _mm_set1_ps(candidate.y);
+		const __m128 cz = _mm_set1_ps(candidate.z);
+		const __m128 limit = _mm_set1_ps(min_distance_squared);
+		for(;i + 4 <= count;i += 4) {
+			// 与 Vector3 保持相同的舍入顺序：float 作差、double 平方求和、转回 float 比较。
+			const __m256d dx = _mm256_cvtps_pd(_mm_sub_ps(_mm_load_ps(centers.x.data() + i),cx));
+			const __m256d dy = _mm256_cvtps_pd(_mm_sub_ps(_mm_load_ps(centers.y.data() + i),cy));
+			const __m256d dz = _mm256_cvtps_pd(_mm_sub_ps(_mm_load_ps(centers.z.data() + i),cz));
+			const __m256d xy = _mm256_add_pd(_mm256_mul_pd(dx,dx),_mm256_mul_pd(dy,dy));
+			const __m256d squared = _mm256_add_pd(xy,_mm256_mul_pd(dz,dz));
+			if(_mm_movemask_ps(_mm_cmplt_ps(_mm256_cvtpd_ps(squared),limit)))
+				return true;
+		}
+#endif
+		for(;i < count;++i) {
 			if((centers[i] - candidate).sqrMagnitude() < min_distance_squared)
 				return true;
 		}
@@ -627,51 +685,79 @@ public:
 		return {birthPoint,birthResourcePoint0,birthResourcePoint1};
 	}
 
-	float QueryHeight(Vector3 vpos) {
+private:
+	struct HeightSamples {
+		int indices[25];
+		float weights[25];
+		int count;
+	};
+
+	template<class MissingVertex>
+	void CollectHeightSamples(Vector3 vpos,HeightSamples& samples,MissingVertex&& missing) {
 		vpos.Normalize();
 		const int num2 = indexMap[PositionHash(vpos)];
 		// 保留游戏的 float 局部变量舍入与加权顺序。
 		constexpr float num3 = static_cast<float>(static_cast<double>(MATHF_PI) / (PRECISION * 2) * 1.2f);
 		constexpr float num4 = num3 * num3;
-		int num8_cache[25];
-		float num9_cache[25];
-		int index_cache[25];
 		int count = 0;
-		int cur_num = 0;
-		const auto collect_samples = [&]<bool check_bounds>() {
-			for(int i = -1;i <= 3;i++) {
-				int num8 = num2 + i - STRIDE;
-				for(int j = -1;j <= 3;j++,num8 += STRIDE) {
-					if constexpr(check_bounds) {
-						if(static_cast<unsigned int>(num8) >= VERTICES_DATALENGTH)
-							continue;
-					}
-					const Vector3 delta = vertices[num8] - vpos;
-					const float sqrMagnitude = static_cast<float>(
-						(static_cast<double>(delta.x) * delta.x + static_cast<double>(delta.y) * delta.y) + static_cast<double>(delta.z) * delta.z
-					);
-					if(sqrMagnitude <= num4) {
-						const float num9 = static_cast<float>(1.0 - static_cast<double>(Mathf.Sqrt(sqrMagnitude)) / num3);
-						num8_cache[count] = num8;
-						num9_cache[count] = num9;
-						count++;
-						if(heightData[num8] == 0)
-							index_cache[cur_num++] = num8;
-					}
-				}
-			}
+		const auto append = [&](int index,float square) {
+			samples.indices[count] = index;
+			samples.weights[count++] = static_cast<float>(1.0 - static_cast<double>(Mathf.Sqrt(square)) / num3);
+			if(heightData[index] == 0)
+				missing(index);
 		};
-		if(num2 >= 1 + STRIDE && num2 + 3 + 3 * STRIDE < VERTICES_DATALENGTH)
-			collect_samples.operator()<false>();
-		else
-			collect_samples.operator()<true>();
-		GenerateHeights(index_cache,cur_num);
+		const auto scalar = [&](int index) {
+			const float square = (vertices[index] - vpos).sqrMagnitude();
+			if(square <= num4)
+				append(index,square);
+		};
+#ifdef __AVX2__
+		if(num2 >= 1 + STRIDE && num2 + 3 + 3 * STRIDE < VERTICES_DATALENGTH) {
+			const __m128 px = _mm_set1_ps(vpos.x), py = _mm_set1_ps(vpos.y), pz = _mm_set1_ps(vpos.z);
+			for(int col = -1;col <= 3;++col) {
+				const int first = num2 + col - STRIDE;
+				// 前四行各读 xyz 和下一顶点的 x；第五行存在，保证读取未越界。
+				static_assert(sizeof(Vector3) == 3 * sizeof(float));
+				__m128 x,y,z,unused;
+				std::memcpy(&x,vertices + first,sizeof(x));
+				std::memcpy(&y,vertices + first + STRIDE,sizeof(y));
+				std::memcpy(&z,vertices + first + 2 * STRIDE,sizeof(z));
+				std::memcpy(&unused,vertices + first + 3 * STRIDE,sizeof(unused));
+				_MM_TRANSPOSE4_PS(x,y,z,unused);
+				const __m256d dx = _mm256_cvtps_pd(_mm_sub_ps(x,px));
+				const __m256d dy = _mm256_cvtps_pd(_mm_sub_ps(y,py));
+				const __m256d dz = _mm256_cvtps_pd(_mm_sub_ps(z,pz));
+				const __m256d xy = _mm256_add_pd(_mm256_mul_pd(dx,dx),_mm256_mul_pd(dy,dy));
+				const __m128 square = _mm256_cvtpd_ps(_mm256_add_pd(xy,_mm256_mul_pd(dz,dz)));
+				unsigned int mask = _mm_movemask_ps(_mm_cmple_ps(square,_mm_set1_ps(num4)));
+				alignas(16) float distances[4];
+				_mm_store_ps(distances,square);
+				while(mask) {
+					const int row = std::countr_zero(mask);
+					append(first + row * STRIDE,distances[row]);
+					mask &= mask - 1;
+				}
+				scalar(first + 4 * STRIDE);
+			}
+		} else
+#endif
+		{
+			for(int col = -1;col <= 3;++col) {
+				int index = num2 + col - STRIDE;
+				for(int row = -1;row <= 3;++row,index += STRIDE)
+					if(static_cast<unsigned int>(index) < VERTICES_DATALENGTH)
+						scalar(index);
+			}
+		}
+		samples.count = count;
+	}
 
+	float WeightedHeight(const HeightSamples& samples) {
 		float num5 = 0.0f;
 		float num6 = 0.0f;
-		for(int i = 0;i < count;++i) {
-			num5 += num9_cache[i];
-			num6 = static_cast<float>(static_cast<double>(num6) + static_cast<double>(heightData[num8_cache[i]]) * num9_cache[i]);
+		for(int i = 0;i < samples.count;++i) {
+			num5 += samples.weights[i];
+			num6 = static_cast<float>(static_cast<double>(num6) + static_cast<double>(heightData[samples.indices[i]]) * samples.weights[i]);
 		}
 		if(num5 == 0.0f) {
 			if(heightData[0] == 0)
@@ -679,7 +765,47 @@ public:
 			return static_cast<float>(heightData[0]) * 0.01f;
 		}
 		return static_cast<float>(static_cast<double>(num6) / num5 * 0.01f);
-	};
+	}
+
+protected:
+	void QueryVeinGroupHeights(const Vector3& center,const std::array<Vector2,vein_point_capacity>& points,
+		int count,float scale,bool snap_oil,std::array<float,vein_point_capacity>& heights) {
+		const Vector3 normalized = Vector3::Normalize(center);
+		const Quaternion rotation = Quaternion::FromUpRotation(normalized);
+		const Vector3 right = rotation * Vector3::right();
+		const Vector3 forward = rotation * Vector3::forward();
+		// 缺失顶点先占位，同簇其余邻域会跳过已登记的下标。
+		HeightSamples samples[vein_point_capacity];
+		int missing[25 * vein_point_capacity];
+		int missing_count = 0;
+		for(int i = 0;i < count;++i) {
+			const Vector2& point = points[i];
+			const Vector3 offset = (right * point.x + forward * point.y) * scale;
+			Vector3 position = normalized + offset;
+			if(snap_oil)
+				position = SnapOilPosition(position);
+			CollectHeightSamples(position,samples[i],[&](int vertex) {
+				missing[missing_count++] = vertex;
+				heightData[vertex] = 1;
+			});
+		}
+		// 生成前还原未命中状态，生成函数只看到真实缓存。
+		for(int i = 0;i < missing_count;++i)
+			heightData[missing[i]] = 0;
+		GenerateHeights(missing,missing_count);
+		for(int i = 0;i < count;++i)
+			heights[i] = WeightedHeight(samples[i]);
+	}
+
+public:
+	float QueryHeight(Vector3 vpos) {
+		HeightSamples samples;
+		int missing[25];
+		int count = 0;
+		CollectHeightSamples(vpos,samples,[&](int vertex) { missing[count++] = vertex; });
+		GenerateHeights(missing,count);
+		return WeightedHeight(samples);
+	}
 
 	void get_veins(const GalaxyClass& galaxy,const StarClass& star,PlanetClass& planet);
 
@@ -873,13 +999,16 @@ public:
 			if(num8>1.0f) num8=Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::array<Vector3,vein_group_capacity> veinVectors;
+		VeinGroupCenters veinVectors;
 		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
 		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount=0;
 		Vector3 birthPoint;
 		if(flag) {
-			std::tie(birthPoint,veinVectors[0],veinVectors[1])=GenBirthPoints(planet,birthSeed,star.uPosition);
+			Vector3 iron,copper;
+			std::tie(birthPoint,iron,copper) = GenBirthPoints(planet,birthSeed,star.uPosition);
+			veinVectors.set(0,iron);
+			veinVectors.set(1,copper);
 			birthPoint.Normalize(); birthPoint *= 0.75f;
 			veinVectorTypes[0]=EVeinType::Iron;
 			veinVectorTypes[1]=EVeinType::Copper;
@@ -896,7 +1025,7 @@ public:
 			birthPoint *= (float)(vr*0.4+0.2);
 		}
 		for(int vein_type_index=1;vein_type_index<15;vein_type_index++) {
-			if(veinVectorCount>=veinVectors.size()) break;
+			if(veinVectorCount>=vein_group_capacity) break;
 			EVeinType eVeinType=(EVeinType)vein_type_index;
 			int vein_group_num=array[vein_type_index];
 			int groupJitter=0;
@@ -938,10 +1067,10 @@ public:
 					break;
 				}
 				if(flag2) {
-					veinVectors[veinVectorCount]=target_pos;
+					veinVectors.set(veinVectorCount,target_pos);
 					veinVectorTypes[veinVectorCount]=eVeinType;
 					veinVectorCount++;
-					if(veinVectorCount==veinVectors.size()) break;
+					if(veinVectorCount==vein_group_capacity) break;
 				}
 			}
 		}
@@ -973,13 +1102,8 @@ public:
 					vector3 += tmp_vecs[vein_point_index]*0.2f;
 					vector3.Normalize();
 					Vector2 new_vein_point_pos=tmp_vecs[vein_point_index]+vector3;
-					bool flag4=false;
-					for(int num24=0;num24<point_count;num24++) {
-						if((tmp_vecs[num24]-new_vein_point_pos).sqrMagnitude()<0.85f) {
-							flag4=true;break;
-						}
-					}
-					if(!flag4) tmp_vecs[point_count++] = new_vein_point_pos;
+					if(!vein_point_too_close(tmp_vecs,point_count,new_vein_point_pos))
+						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
 				if(point_count>=vein_point_num) break;
 			}
@@ -990,15 +1114,10 @@ public:
 			int num27=(num26<16000) ? Mathf.FloorToInt((float)num26*0.9375f) : 15000;
 			int minValue=num26-num27;
 			int maxValue=num26+num27+1;
-			Vector3 normalized, right, forward;
-			if(needs_height) {
-				normalized = Vector3::Normalize(veinVectors[vein_group_index]);
-				const Quaternion rotation = Quaternion::FromUpRotation(normalized);
-				right = rotation * Vector3::right();
-				forward = rotation * Vector3::forward();
-			}
+			std::array<float,vein_point_capacity> heights;
+			if(needs_height)
+				QueryVeinGroupHeights(veinVectors[vein_group_index],tmp_vecs,point_count,num,false,heights);
 			for(int point_index = 0;point_index < point_count;++point_index) {
-				const Vector2& point = tmp_vecs[point_index];
 				int amountRoll=dotNet35Random2.Next(minValue,maxValue);
 				int vein_amount=Mathf.RoundToInt((float)amountRoll*1.1f);
 				if(eVeinType2!=EVeinType::Oil)
@@ -1011,12 +1130,8 @@ public:
 				if(vein_amount<1) vein_amount=1;
 				if(star.galaxy->resource_multiplier>=100.0f && eVeinType2!=EVeinType::Oil)
 					vein_amount=1000000000;
-				if(needs_height) {
-					const Vector3 offset = (right * point.x + forward * point.y) * num;
-					Vector3 position = normalized + offset;
-					if(!(QueryHeight(position) >= NORMAL_PLANET_RADIUS))
-						continue;
-				}
+				if(needs_height && !(heights[point_index] >= NORMAL_PLANET_RADIUS))
+					continue;
 				planet.veins_point[vein_point_type-1]++;
 				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}
@@ -2432,7 +2547,7 @@ public:
 				num8 = Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::array<Vector3,vein_group_capacity> veinVectors;
+		VeinGroupCenters veinVectors;
 		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
 		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount = 0;
@@ -2451,7 +2566,7 @@ public:
 		}
 		for(int vein_type_index = 1; vein_type_index < 15; vein_type_index++)
 		{
-			if(veinVectorCount >= veinVectors.size())
+			if(veinVectorCount >= vein_group_capacity)
 				break;
 			EVeinType eVeinType = (EVeinType)vein_type_index;
 			int vein_group_num = array[vein_type_index];
@@ -2480,10 +2595,10 @@ public:
 				}
 				if(flag2)
 				{
-					veinVectors[veinVectorCount] = target_pos;
+					veinVectors.set(veinVectorCount,target_pos);
 					veinVectorTypes[veinVectorCount] = eVeinType;
 					veinVectorCount++;
-					if(veinVectorCount == veinVectors.size())
+					if(veinVectorCount == vein_group_capacity)
 						break;
 				}
 			}
@@ -2514,16 +2629,7 @@ public:
 					vector3 += tmp_vecs[vein_point_index] * 0.2f;
 					vector3.Normalize();
 					Vector2 new_vein_point_pos = tmp_vecs[vein_point_index] + vector3;
-					bool flag4 = false;
-					for(int num24 = 0; num24 < point_count; num24++)
-					{
-						if((tmp_vecs[num24] - new_vein_point_pos).sqrMagnitude() < 0.85f)
-						{
-							flag4 = true;
-							break;
-						}
-					}
-					if(!flag4)
+					if(!vein_point_too_close(tmp_vecs,point_count,new_vein_point_pos))
 						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
 				if(point_count >= vein_point_num)
@@ -3692,13 +3798,16 @@ public:
 				num8 = Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::array<Vector3,vein_group_capacity> veinVectors;
+		VeinGroupCenters veinVectors;
 		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
 		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount = 0;
 		Vector3 birthPoint;
 		if(flag) {
-			std::tie(birthPoint,veinVectors[0],veinVectors[1]) = GenBirthPoints(planet,birthSeed,star.uPosition);
+			Vector3 iron,copper;
+			std::tie(birthPoint,iron,copper) = GenBirthPoints(planet,birthSeed,star.uPosition);
+			veinVectors.set(0,iron);
+			veinVectors.set(1,copper);
 			birthPoint.Normalize();
 			birthPoint *= 0.75f;
 			veinVectorTypes[0] = EVeinType::Iron;
@@ -3713,7 +3822,7 @@ public:
 		}
 		for(int vein_type_index = 1; vein_type_index < 15; vein_type_index++)
 		{
-			if(veinVectorCount >= veinVectors.size())
+			if(veinVectorCount >= vein_group_capacity)
 				break;
 			EVeinType eVeinType = (EVeinType)vein_type_index;
 			int vein_group_num = array[vein_type_index];
@@ -3746,10 +3855,10 @@ public:
 				}
 				if(flag2)
 				{
-					veinVectors[veinVectorCount] = target_pos;
+					veinVectors.set(veinVectorCount,target_pos);
 					veinVectorTypes[veinVectorCount] = eVeinType;
 					veinVectorCount++;
-					if(veinVectorCount == veinVectors.size())
+					if(veinVectorCount == vein_group_capacity)
 						break;
 				}
 			}
@@ -3786,16 +3895,7 @@ public:
 					vector3 += tmp_vecs[vein_point_index] * 0.2f;
 					vector3.Normalize();
 					Vector2 new_vein_point_pos = tmp_vecs[vein_point_index] + vector3;
-					bool flag4 = false;
-					for(int num24 = 0; num24 < point_count; num24++)
-					{
-						if((tmp_vecs[num24] - new_vein_point_pos).sqrMagnitude() < 0.85f)
-						{
-							flag4 = true;
-							break;
-						}
-					}
-					if(!flag4)
+					if(!vein_point_too_close(tmp_vecs,point_count,new_vein_point_pos))
 						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
 				if(point_count >= vein_point_num)
@@ -3808,15 +3908,10 @@ public:
 			int num27 = ((num26 < 16000) ? Mathf.FloorToInt((float)num26 * 0.9375f) : 15000);
 			int minValue = num26 - num27;
 			int maxValue = num26 + num27 + 1;
-			Vector3 normalized, right, forward;
-			if(needs_height) {
-				normalized = Vector3::Normalize(veinVectors[vein_group_index]);
-				const Quaternion rotation = Quaternion::FromUpRotation(normalized);
-				right = rotation * Vector3::right();
-				forward = rotation * Vector3::forward();
-			}
+			std::array<float,vein_point_capacity> heights;
+			if(needs_height)
+				QueryVeinGroupHeights(veinVectors[vein_group_index],tmp_vecs,point_count,num,eVeinType2 == EVeinType::Oil,heights);
 			for(int point_index = 0;point_index < point_count;++point_index) {
-				const Vector2& point = tmp_vecs[point_index];
 				int vein_amount = Mathf.RoundToInt((float)dotNet35Random2.Next(minValue,maxValue) * 1.1f);
 				if(eVeinType2 != EVeinType::Oil)
 					vein_amount = Mathf.RoundToInt((float)vein_amount * star.galaxy->resource_multiplier);
@@ -3831,14 +3926,8 @@ public:
 					vein_amount = 1;
 				if(star.galaxy->resource_multiplier >= 100.0f && eVeinType2 != EVeinType::Oil)
 					vein_amount = 1000000000;
-				if(needs_height) {
-					const Vector3 offset = (right * point.x + forward * point.y) * num;
-					Vector3 position = normalized + offset;
-					if(eVeinType2 == EVeinType::Oil)
-						position = SnapOilPosition(position);
-					if(!(QueryHeight(position) >= NORMAL_PLANET_RADIUS))
-						continue;
-				}
+				if(needs_height && !(heights[point_index] >= NORMAL_PLANET_RADIUS))
+					continue;
 				planet.veins_point[vein_point_type-1]++;
 				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}
@@ -4216,13 +4305,16 @@ public:
 				num8 = Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::array<Vector3,vein_group_capacity> veinVectors;
+		VeinGroupCenters veinVectors;
 		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
 		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount = 0;
 		Vector3 birthPoint;
 		if(flag) {
-			std::tie(birthPoint,veinVectors[0],veinVectors[1]) = GenBirthPoints(planet,birthSeed,star.uPosition);
+			Vector3 iron,copper;
+			std::tie(birthPoint,iron,copper) = GenBirthPoints(planet,birthSeed,star.uPosition);
+			veinVectors.set(0,iron);
+			veinVectors.set(1,copper);
 			birthPoint.Normalize();
 			birthPoint *= 0.75f;
 			veinVectorTypes[0] = EVeinType::Iron;
@@ -4237,7 +4329,7 @@ public:
 		}
 		for(int vein_type_index = 1; vein_type_index < 15; vein_type_index++)
 		{
-			if(veinVectorCount >= veinVectors.size())
+			if(veinVectorCount >= vein_group_capacity)
 				break;
 			EVeinType eVeinType = (EVeinType)vein_type_index;
 			int vein_group_num = array[vein_type_index];
@@ -4269,10 +4361,10 @@ public:
 				}
 				if(flag2)
 				{
-					veinVectors[veinVectorCount] = target_pos;
+					veinVectors.set(veinVectorCount,target_pos);
 					veinVectorTypes[veinVectorCount] = eVeinType;
 					veinVectorCount++;
-					if(veinVectorCount == veinVectors.size())
+					if(veinVectorCount == vein_group_capacity)
 						break;
 				}
 			}
@@ -4309,16 +4401,7 @@ public:
 					vector3 += tmp_vecs[vein_point_index] * 0.2f;
 					vector3.Normalize();
 					Vector2 new_vein_point_pos = tmp_vecs[vein_point_index] + vector3;
-					bool flag4 = false;
-					for(int num24 = 0; num24 < point_count; num24++)
-					{
-						if((tmp_vecs[num24] - new_vein_point_pos).sqrMagnitude() < 0.85f)
-						{
-							flag4 = true;
-							break;
-						}
-					}
-					if(!flag4)
+					if(!vein_point_too_close(tmp_vecs,point_count,new_vein_point_pos))
 						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
 				if(point_count >= vein_point_num)
@@ -4331,15 +4414,10 @@ public:
 			int num27 = ((num26 < 16000) ? Mathf.FloorToInt((float)num26 * 0.9375f) : 15000);
 			int minValue = num26 - num27;
 			int maxValue = num26 + num27 + 1;
-			Vector3 normalized, right, forward;
-			if(needs_height) {
-				normalized = Vector3::Normalize(veinVectors[vein_group_index]);
-				const Quaternion rotation = Quaternion::FromUpRotation(normalized);
-				right = rotation * Vector3::right();
-				forward = rotation * Vector3::forward();
-			}
+			std::array<float,vein_point_capacity> heights;
+			if(needs_height)
+				QueryVeinGroupHeights(veinVectors[vein_group_index],tmp_vecs,point_count,num,eVeinType2 == EVeinType::Oil,heights);
 			for(int point_index = 0;point_index < point_count;++point_index) {
-				const Vector2& point = tmp_vecs[point_index];
 				int vein_amount = Mathf.RoundToInt((float)dotNet35Random2.Next(minValue,maxValue) * 1.1f);
 				if(eVeinType2 != EVeinType::Oil)
 					vein_amount = Mathf.RoundToInt((float)vein_amount * star.galaxy->resource_multiplier);
@@ -4354,14 +4432,8 @@ public:
 					vein_amount = 1;
 				if(star.galaxy->resource_multiplier >= 100.0f && eVeinType2 != EVeinType::Oil)
 					vein_amount = 1000000000;
-				if(needs_height) {
-					const Vector3 offset = (right * point.x + forward * point.y) * num;
-					Vector3 position = normalized + offset;
-					if(eVeinType2 == EVeinType::Oil)
-						position = SnapOilPosition(position);
-					if(!(QueryHeight(position) >= NORMAL_PLANET_RADIUS))
-						continue;
-				}
+				if(needs_height && !(heights[point_index] >= NORMAL_PLANET_RADIUS))
+					continue;
 				planet.veins_point[vein_point_type-1]++;
 				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}
@@ -4678,13 +4750,16 @@ public:
 				num8 = Mathf.Pow(num8,0.8f);
 			num8 *= 0.7f;
 		}
-		std::array<Vector3,vein_group_capacity> veinVectors;
+		VeinGroupCenters veinVectors;
 		std::array<EVeinType,vein_group_capacity> veinVectorTypes;
 		std::array<Vector2,vein_point_capacity> tmp_vecs;
 		int veinVectorCount = 0;
 		Vector3 birthPoint;
 		if(flag) {
-			std::tie(birthPoint,veinVectors[0],veinVectors[1]) = GenBirthPoints(planet,birthSeed,star.uPosition);
+			Vector3 iron,copper;
+			std::tie(birthPoint,iron,copper) = GenBirthPoints(planet,birthSeed,star.uPosition);
+			veinVectors.set(0,iron);
+			veinVectors.set(1,copper);
 			birthPoint.Normalize();
 			birthPoint *= 0.75f;
 			veinVectorTypes[0] = EVeinType::Iron;
@@ -4699,7 +4774,7 @@ public:
 		}
 		for(int vein_type_index = 1; vein_type_index < 15; vein_type_index++)
 		{
-			if(veinVectorCount >= veinVectors.size())
+			if(veinVectorCount >= vein_group_capacity)
 				break;
 			EVeinType eVeinType = (EVeinType)vein_type_index;
 			int vein_group_num = array[vein_type_index];
@@ -4731,10 +4806,10 @@ public:
 				}
 				if(flag2)
 				{
-					veinVectors[veinVectorCount] = target_pos;
+					veinVectors.set(veinVectorCount,target_pos);
 					veinVectorTypes[veinVectorCount] = eVeinType;
 					veinVectorCount++;
-					if(veinVectorCount == veinVectors.size())
+					if(veinVectorCount == vein_group_capacity)
 						break;
 				}
 			}
@@ -4771,16 +4846,7 @@ public:
 					vector3 += tmp_vecs[vein_point_index] * 0.2f;
 					vector3.Normalize();
 					Vector2 new_vein_point_pos = tmp_vecs[vein_point_index] + vector3;
-					bool flag4 = false;
-					for(int num24 = 0; num24 < point_count; num24++)
-					{
-						if((tmp_vecs[num24] - new_vein_point_pos).sqrMagnitude() < 0.85f)
-						{
-							flag4 = true;
-							break;
-						}
-					}
-					if(!flag4)
+					if(!vein_point_too_close(tmp_vecs,point_count,new_vein_point_pos))
 						tmp_vecs[point_count++] = new_vein_point_pos;
 				}
 				if(point_count >= vein_point_num)
@@ -4793,15 +4859,10 @@ public:
 			int num27 = ((num26 < 16000) ? Mathf.FloorToInt((float)num26 * 0.9375f) : 15000);
 			int minValue = num26 - num27;
 			int maxValue = num26 + num27 + 1;
-			Vector3 normalized, right, forward;
-			if(needs_height) {
-				normalized = Vector3::Normalize(veinVectors[vein_group_index]);
-				const Quaternion rotation = Quaternion::FromUpRotation(normalized);
-				right = rotation * Vector3::right();
-				forward = rotation * Vector3::forward();
-			}
+			std::array<float,vein_point_capacity> heights;
+			if(needs_height)
+				QueryVeinGroupHeights(veinVectors[vein_group_index],tmp_vecs,point_count,num,eVeinType2 == EVeinType::Oil,heights);
 			for(int point_index = 0;point_index < point_count;++point_index) {
-				const Vector2& point = tmp_vecs[point_index];
 				int vein_amount = Mathf.RoundToInt((float)dotNet35Random2.Next(minValue,maxValue) * 1.1f);
 				if(eVeinType2 != EVeinType::Oil)
 					vein_amount = Mathf.RoundToInt((float)vein_amount * star.galaxy->resource_multiplier);
@@ -4816,14 +4877,8 @@ public:
 					vein_amount = 1;
 				if(star.galaxy->resource_multiplier >= 100.0f && eVeinType2 != EVeinType::Oil)
 					vein_amount = 1000000000;
-				if(needs_height) {
-					const Vector3 offset = (right * point.x + forward * point.y) * num;
-					Vector3 position = normalized + offset;
-					if(eVeinType2 == EVeinType::Oil)
-						position = SnapOilPosition(position);
-					if(!(QueryHeight(position) >= NORMAL_PLANET_RADIUS))
-						continue;
-				}
+				if(needs_height && !(heights[point_index] >= NORMAL_PLANET_RADIUS))
+					continue;
 				planet.veins_point[vein_point_type-1]++;
 				planet.veins_amount[vein_point_type-1] += vein_amount;
 			}

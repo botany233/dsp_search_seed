@@ -38,10 +38,13 @@ static bool check_star_planets(StarClassSimple& star,const StarCondition& sc,con
 		const PlanetCondition& pc = manager.planets[manager.references[sc.planets.begin+i].index];
 		if(!pc.satisfy_num)
 			continue;
-		const std::span<PlanetClassSimple> candidates = candidate_range(star.planets,pc.start_index,pc.end_index);
-		if(candidates.size() < pc.satisfy_num)
+		star.ensure_planet_count();
+		const int begin = std::min<int>(pc.start_index,star.planet_num);
+		const int end = std::clamp<int>(pc.end_index,begin,star.planet_num);
+		if(end-begin < pc.satisfy_num)
 			return false;
 		star.ensure_planets();
+		const std::span<PlanetClassSimple> candidates = star.planets.subspan(begin,end-begin);
 		if(!check_count(candidates,pc.satisfy_num,[&](PlanetClassSimple& p) { return check(p,pc,manager); }))
 			return false;
 	}
@@ -61,6 +64,8 @@ static uint16_t missing_veins(const Condition& condition,const Points& points,co
 template<int Level>
 static bool check_planet_level(PlanetClassSimple& planet,const PlanetCondition& condition,const ConditionManager& manager) {
 	if((condition.singularity & planet.singularity) != condition.singularity)
+		return false;
+	if(!(condition.type & planet.type_mask))
 		return false;
 	if(condition.dsp_level || condition.type != 0xFFFFFFFF || condition.need_veins) {
 		planet.ensure_theme();
@@ -133,6 +138,9 @@ static bool check_star_real_veins(StarClassSimple& star,const StarCondition& sc)
 
 template<int Level>
 static bool check_star_level(StarClassSimple& star,const StarCondition& sc,const ConditionManager& manager) {
+	if(!(sc.type & star.type_mask))
+		return false;
+	star.ensure_star();
 	if(!(sc.type & star.type_mask) || sc.dyson_lumino > star.luminosity)
 		return false;
 	// 默认距离不限制支持范围内的星系，出生星距离无需生成位置。
@@ -167,10 +175,12 @@ static bool check_star_level(StarClassSimple& star,const StarCondition& sc,const
 	return true;
 }
 
-// 行星槽位预先分配，但字段只能在所属恒星完成初始化后访问。
 template<class Check>
 static bool check_planet_count(GalaxyClassSimple& galaxy,int need,Check check) {
-	int left = galaxy.planetCount;
+	if(need <= 0)
+		return true;
+	galaxy.ensure_planet_count();
+	int left = galaxy.planet_count;
 	for(StarClassSimple& star : galaxy.stars) {
 		if(need <= 0)
 			return true;
@@ -469,8 +479,6 @@ bool check_seed(const SeedStruct& seed,const ConditionManager& conditions,bool q
 	workspace.galaxy.init(seed);
 	ResultManager& results = workspace.results;
 	for(int level=1;level<=(quick ? 3 : 4);level++) {
-		if(level == 2)
-			workspace.galaxy.ready_for_level2_check();
 		const std::size_t count = conditions.core_conditions.size();
 		for(std::size_t i=0;i<count;i++) {
 			const ConditionRef& ref = conditions.core_conditions[(start_index+i) % count];

@@ -54,31 +54,41 @@ protected:
 		return (int)std::floor(x);
 	}
 
-	static __forceinline __m256d Contribution(__m256d x,__m256d y,__m256d z,__m128i gradientIndices32) {
+	struct GradientBytes {
+		__m128i x,y,z;
+	};
+
+	static __forceinline GradientBytes lookup_gradients(__m128i indices) {
+		// 每个字节存一个梯度编号，三次重排同时查出最多十六个角点的系数。
+		return {
+			_mm_shuffle_epi8(_mm_setr_epi8(1,-1,1,-1,1,-1,1,-1,0,0,0,0,0,0,0,0),indices),
+			_mm_shuffle_epi8(_mm_setr_epi8(1,1,-1,-1,0,0,0,0,1,-1,1,-1,0,0,0,0),indices),
+			_mm_shuffle_epi8(_mm_setr_epi8(0,0,0,0,1,1,-1,-1,1,1,-1,-1,0,0,0,0),indices)
+		};
+	}
+
+	template<int offset>
+	static __forceinline __m256d Contribution(__m256d x,__m256d y,__m256d z,GradientBytes gradients) {
 		// C#: ((0.6 - x*x) - y*y) - z*z, with rounding after each operation.
 		__m256d attenuation = _mm256_sub_pd(_mm256_set1_pd(0.6),_mm256_mul_pd(x,x));
 		attenuation = _mm256_sub_pd(attenuation,_mm256_mul_pd(y,y));
 		attenuation = _mm256_sub_pd(attenuation,_mm256_mul_pd(z,z));
 		const __m256d inactive = _mm256_cmp_pd(attenuation,_mm256_setzero_pd(),_CMP_LT_OQ);
 
-		// Each gradient has two +/-1 coefficients and one +0 coefficient.
-		// For finite coordinates the two nonzero terms may be added first:
-		// adding the omitted signed zero last gives the same rounded value and
-		// zero sign as (gx*x + gy*y) + gz*z. Do not simply discard that zero.
-		const __m256i g = _mm256_cvtepi32_epi64(gradientIndices32);
-		const __m256d useX = _mm256_castsi256_pd(_mm256_cmpgt_epi64(_mm256_set1_epi64x(8),g));
-		const __m256d useY = _mm256_castsi256_pd(_mm256_cmpgt_epi64(_mm256_set1_epi64x(4),g));
-		__m256d a = _mm256_blendv_pd(y,x,useX);
-		__m256d b = _mm256_blendv_pd(z,y,useY);
-		const __m256d omitted = _mm256_blendv_pd(_mm256_blendv_pd(x,y,useX),z,useY);
-		a = _mm256_xor_pd(a,_mm256_castsi256_pd(_mm256_slli_epi64(g,63)));
-		b = _mm256_xor_pd(b,_mm256_castsi256_pd(_mm256_slli_epi64(_mm256_and_si256(g,_mm256_set1_epi64x(2)),62)));
-		const __m256d dot = _mm256_add_pd(_mm256_add_pd(a,b),_mm256_and_pd(omitted,_mm256_set1_pd(-0.0)));
+		const __m256d gx = _mm256_cvtepi32_pd(_mm_cvtepi8_epi32(_mm_srli_si128(gradients.x,offset)));
+		const __m256d gy = _mm256_cvtepi32_pd(_mm_cvtepi8_epi32(_mm_srli_si128(gradients.y,offset)));
+		const __m256d gz = _mm256_cvtepi32_pd(_mm_cvtepi8_epi32(_mm_srli_si128(gradients.z,offset)));
+		const __m256d dot = _mm256_add_pd(_mm256_add_pd(_mm256_mul_pd(gx,x),_mm256_mul_pd(gy,y)),_mm256_mul_pd(gz,z));
 
 		attenuation = _mm256_mul_pd(attenuation,attenuation);
 		attenuation = _mm256_mul_pd(attenuation,attenuation);
 		// C# returns literal +0 for inactive corners, irrespective of dot's sign.
 		return _mm256_andnot_pd(inactive,_mm256_mul_pd(attenuation,dot));
+	}
+
+	static __forceinline __m256d Contribution(__m256d x,__m256d y,__m256d z,__m128i indices) {
+		const __m128i packed = _mm_shuffle_epi8(indices,_mm_setr_epi8(0,4,8,12,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1));
+		return Contribution<0>(x,y,z,lookup_gradients(packed));
 	}
 
 public:
@@ -360,14 +370,16 @@ public:
 		const __m256d zz = _mm256_insertf128_pd(_mm256_castpd128_pd256(z0),z0,1);
 		const __m256d unskew01 = _mm256_setr_pd(0.0,0.0,G3,G3);
 		const __m256d unskew23 = _mm256_setr_pd(2.0 * G3,2.0 * G3,3.0 * G3,3.0 * G3);
-		const __m256d result01 = Contribution(
+		const __m128i pairs = _mm_packs_epi32(gradient01,gradient23);
+		const GradientBytes gradients = lookup_gradients(_mm_packus_epi16(pairs,pairs));
+		const __m256d result01 = Contribution<0>(
 			_mm256_blend_pd(_mm256_add_pd(_mm256_sub_pd(xx,_mm256_cvtepi32_pd(i01)),unskew01),xx,3),
 			_mm256_blend_pd(_mm256_add_pd(_mm256_sub_pd(yy,_mm256_cvtepi32_pd(j01)),unskew01),yy,3),
-			_mm256_blend_pd(_mm256_add_pd(_mm256_sub_pd(zz,_mm256_cvtepi32_pd(k01)),unskew01),zz,3),gradient01);
-		const __m256d result23 = Contribution(
+			_mm256_blend_pd(_mm256_add_pd(_mm256_sub_pd(zz,_mm256_cvtepi32_pd(k01)),unskew01),zz,3),gradients);
+		const __m256d result23 = Contribution<4>(
 			_mm256_add_pd(_mm256_sub_pd(xx,_mm256_cvtepi32_pd(i23)),unskew23),
 			_mm256_add_pd(_mm256_sub_pd(yy,_mm256_cvtepi32_pd(j23)),unskew23),
-			_mm256_add_pd(_mm256_sub_pd(zz,_mm256_cvtepi32_pd(k23)),unskew23),gradient23);
+			_mm256_add_pd(_mm256_sub_pd(zz,_mm256_cvtepi32_pd(k23)),unskew23),gradients);
 
 		// Preserve ((corner0 + corner1) + corner2) + corner3 in each point's lane.
 		__m128d total = _mm_add_pd(_mm256_castpd256_pd128(result01),_mm256_extractf128_pd(result01,1));
@@ -492,24 +504,26 @@ public:
 		__m128i gradient2 = _mm_i32gather_epi32(permMod12,_mm_add_epi32(_mm_add_epi32(ii,i2),hash2),4);
 		__m128i gradient3 = _mm_i32gather_epi32(permMod12,_mm_add_epi32(_mm_add_epi32(ii,oneInt),hash3),4);
 
-		__m256d result = Contribution(x0,y0,z0,gradient0);
+		const __m128i packed = _mm_packus_epi16(_mm_packs_epi32(gradient0,gradient1),_mm_packs_epi32(gradient2,gradient3));
+		const GradientBytes gradients = lookup_gradients(packed);
+		__m256d result = Contribution<0>(x0,y0,z0,gradients);
 		__m256d g1 = _mm256_set1_pd(G3);
 		__m256d x1 = _mm256_add_pd(_mm256_sub_pd(x0,_mm256_cvtepi32_pd(i1)),g1);
 		__m256d y1 = _mm256_add_pd(_mm256_sub_pd(y0,_mm256_cvtepi32_pd(j1)),g1);
 		__m256d z1 = _mm256_add_pd(_mm256_sub_pd(z0,_mm256_cvtepi32_pd(k1)),g1);
-		result = _mm256_add_pd(result,Contribution(x1,y1,z1,gradient1));
+		result = _mm256_add_pd(result,Contribution<4>(x1,y1,z1,gradients));
 
 		__m256d g2 = _mm256_set1_pd(2.0 * G3);
 		__m256d x2 = _mm256_add_pd(_mm256_sub_pd(x0,_mm256_cvtepi32_pd(i2)),g2);
 		__m256d y2 = _mm256_add_pd(_mm256_sub_pd(y0,_mm256_cvtepi32_pd(j2)),g2);
 		__m256d z2 = _mm256_add_pd(_mm256_sub_pd(z0,_mm256_cvtepi32_pd(k2)),g2);
-		result = _mm256_add_pd(result,Contribution(x2,y2,z2,gradient2));
+		result = _mm256_add_pd(result,Contribution<8>(x2,y2,z2,gradients));
 
 		__m256d half = _mm256_set1_pd(0.5);
-		result = _mm256_add_pd(result,Contribution(
+		result = _mm256_add_pd(result,Contribution<12>(
 			_mm256_add_pd(_mm256_sub_pd(x0,one),half),
 			_mm256_add_pd(_mm256_sub_pd(y0,one),half),
-			_mm256_add_pd(_mm256_sub_pd(z0,one),half),gradient3));
+			_mm256_add_pd(_mm256_sub_pd(z0,one),half),gradients));
 
 		return _mm256_mul_pd(result,_mm256_set1_pd(32.696434));
 	}

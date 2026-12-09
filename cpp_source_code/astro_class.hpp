@@ -38,9 +38,10 @@ enum class EPlanetState : uint8_t {
 
 enum class EStarState : uint8_t {
 	None = 0, // 未生成
-	DarkFogNest = 1 << 0, // 黑雾巢穴
-	DarkFogBase = 1 << 1, // 黑雾基地
-	Planets = 1 << 2, // 行星
+	Initialized = 1 << 0, // 已初始化
+	DarkFogNest = 1 << 1, // 黑雾巢穴
+	DarkFogBase = 1 << 2, // 黑雾基地
+	Planets = 1 << 3, // 行星
 };
 
 constexpr EPlanetState operator|(EPlanetState left,EPlanetState right) {
@@ -133,8 +134,8 @@ public:
 	float safetyFactor;
 	float mass;
 	float age;
-	EStarType type;
-	ESpectrType spectr;
+	EStarType type; // ensure_star 前为需求值，之后为实际值
+	ESpectrType spectr; // ensure_star 前为需求值，之后为实际值
 	uint8_t type_id;
 	EStarState state;
 	float luminosity;
@@ -153,7 +154,9 @@ public:
 	std::array<uint64_t,14> real_veins_amount;
 
 	StarClassSimple() {}
-	void init(GalaxyClassSimple& parent,int index,int seed,EStarType needtype,ESpectrType needSpectr);
+	void init(GalaxyClassSimple& parent,int star_index,int star_seed,EStarType requested_type,ESpectrType requested_spectr);
+	void ensure_star(); // 将候选类型掩码收窄为实际类型
+	void ensure_planet_count();
 	void ensure_planets(); //初始化star的所有planet
 	void ensure_themes(); //设置star的所有planet主题
 	void ensure_nest();
@@ -200,7 +203,7 @@ public:
 	int generated_planets;
 	int seed;
 	int starCount;
-	int planetCount;
+	int planet_count;
 	float resource_multiplier;
 	int habitableCount;
 	int birthPlanetId;
@@ -218,5 +221,5 @@ public:
 	GalaxyClassSimple& operator=(const GalaxyClassSimple&) = delete;
 	void init(const SeedStruct& input);
 	void ensure_star_position();
-	void ready_for_level2_check(); // 每次 init 后，由调用方在首次生成行星或基地前调用一次。
+	void ensure_planet_count();
 };
