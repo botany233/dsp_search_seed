@@ -37,10 +37,10 @@ class UserLayout(QVBoxLayout):
         self.outputFileLabel = BodyLabel(tr("search.status.output_file_name"))
         self.userButtonsLayout.addWidget(self.outputFileLabel)
         self.outputFileLine = LineEdit()
-        self.outputFileLine.setFixedWidth(round(self.outputFileLine.sizeHint().width() * 1.5))
+        self.outputFileLine.setFixedWidth(self.outputFileLine.sizeHint().width())
         self.outputFileLine.setText(cfg.config.shared_search.save_name)
         self.outputFileLine.editingFinished.connect(self._update_output_filename)
-        self.userButtonsLayout.addWidget(self.outputFileLine)
+        self.userButtonsLayout.addWidget(self.outputFileLine, 1)
 
         self.barVLayout = QVBoxLayout()
         self.barLabelLayout = QHBoxLayout()
@@ -57,8 +57,7 @@ class UserLayout(QVBoxLayout):
         self.progressBar.setValue(0)
         self.progressBar.setFixedHeight(9)
         self.barVLayout.addWidget(self.progressBar)
-        self.userButtonsLayout.addLayout(self.barVLayout)
-        self.userButtonsLayout.setStretchFactor(self.barVLayout, 1)
+        self.userButtonsLayout.addLayout(self.barVLayout, 1)
 
         self.setContentsMargins(7, 0, 7, 7)
 
@@ -66,6 +65,10 @@ class UserLayout(QVBoxLayout):
         SearchMessages.new_find_seed.connect(self._update_last_seed)
 
         self.progress_cache = deque(maxlen=1000)
+
+    def update_output_filename_width(self, extra_window_width: int):
+        width = self.outputFileLine.minimumWidth() + max(0, extra_window_width) // 3
+        self.outputFileLine.setMaximumWidth(width)
 
     def _set_quick_check(self, quick: bool):
         cfg.config.shared_search.quick_check = quick

@@ -27,6 +27,7 @@ from GUI.dsp_icons import AppIcons
 
 class MainWindow(FluentWindow):
     def __init__(self):
+        self._startup_width = None
         super().__init__()
         self.setObjectName("MainWindow")
 
@@ -104,6 +105,18 @@ class MainWindow(FluentWindow):
 
         self.waiting_ring = WaitRing(self.window())
         self.waiting_ring.stop()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._startup_width is None:
+            # 首次显示时，窗口可能已被布局的最小宽度撑大。
+            self._startup_width = self.width()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._startup_width is not None:
+            extra_width = event.size().width() - self._startup_width
+            self.searchInterface.userLayout.update_output_filename_width(extra_width)
 
     def _waiting_thread_finish(self, thread) -> bool:
         message_box = MessageBox(
