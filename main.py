@@ -13,18 +13,15 @@ def main():
     from CApi import do_init_c
 
     do_init_c()
-    if cfg.config.language == "en_US":
-        dpiF = 0.84
-    else:
-        dpiF = 1.0
-    os.environ["QT_SCALE_FACTOR"] = str(cfg.config.ui_scale_factor * dpiF)
+    language_scale_factor = 0.84 if cfg.config.language == "en_US" else 1.0
+    os.environ["QT_SCALE_FACTOR"] = str(cfg.config.ui_scale_factor * language_scale_factor)
         # os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
 
     app = QApplication(sys.argv)
 
     app.setAttribute(Qt.AA_DontCreateNativeWidgetSiblings)
 
-    window = MainWindow()
+    window = MainWindow(language_scale_factor=language_scale_factor)
     window.show()
     sys.exit(app.exec())
 

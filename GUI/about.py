@@ -24,8 +24,10 @@ class AboutInterface(QFrame):
         self.mainLayout.addWidget(self.bigIcon, alignment=Qt.AlignCenter)
         self.mainLayout.addSpacing(10)
         self.titleLabel = LargeTitleLabel(tr("about.title"))
+        self.titleLabel.setWordWrap(True)
+        self.titleLabel.setAlignment(Qt.AlignCenter)
 
-        self.mainLayout.addWidget(self.titleLabel, alignment=Qt.AlignCenter)
+        self.mainLayout.addWidget(self.titleLabel)
         self.mainLayout.addSpacing(10)
         self.authorLabel = TitleLabel(tr("about.author"))
         self.mainLayout.addWidget(self.authorLabel, alignment=Qt.AlignCenter)

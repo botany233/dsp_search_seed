@@ -26,7 +26,7 @@ from .settings.interface import SettingInterface
 from GUI.dsp_icons import AppIcons
 
 class MainWindow(FluentWindow):
-    def __init__(self):
+    def __init__(self, *, language_scale_factor: float = 1.0):
         self._startup_width = None
         super().__init__()
         self.setObjectName("MainWindow")
@@ -62,10 +62,11 @@ class MainWindow(FluentWindow):
         """)
         self.setWindowTitle(tr("search.window_title"))
         self.setWindowIcon(AppIcons.LOGO.icon())
-        # width: int = round(1320 / cfg.config.ui_scale_factor)
-        # height: int = round(width * 0.5)
         width: int = round(1320 / cfg.config.ui_scale_factor)
         height: int = round(width * 0.5)
+        # 补偿语言缩放对窗口尺寸的影响，保留界面控件的缩放。
+        width = round(width / language_scale_factor)
+        height = round(height / language_scale_factor)
 
         lt_qss = """StackedWidget{background-color: #FCFCFC;}"""
         dk_qss = """StackedWidget{background-color: #181818;}"""

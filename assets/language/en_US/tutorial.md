@@ -186,14 +186,14 @@ The searcher no longer uses GPU computation. The performance table is shown belo
   </tr>
   <tr>
     <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">CPU(Ultra 7 155H)</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">310564</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">93133</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">64338</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">42779</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">225.08</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">252939</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">139948</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">106620</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">1793495</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">143695</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">101323</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">58349</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">289.81</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">416075</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">189537</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">151843</td>
   </tr>
 </table>
 
@@ -220,19 +220,19 @@ The viewer sorting performance table is shown below. All results are for 64-star
   </tr>
   <tr>
     <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">CPU(Ultra 7 155H)</td>
-    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">49466</td>
-    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">44662</td>
-    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">35478~43840</td>
-    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">96.06~7432</td>
-    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">6020</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">6.29</td>
+    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">50377</td>
+    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">52849</td>
+    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">39387~47962</td>
+    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">124.3~12306</td>
+    <td rowspan="3" style="border: 1px solid #ddd; padding: 10px; text-align: center; vertical-align: middle;">6308</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">8.04</td>
   </tr>
   <tr class="zebra-row">
     <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">Integrated GPU (Arc 128EU)</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">9.42</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">11.47</td>
   </tr>
   <tr>
     <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">Dedicated GPU (RX 9070)</td>
-    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">30.20</td>
+    <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">33.51</td>
   </tr>
 </table>
