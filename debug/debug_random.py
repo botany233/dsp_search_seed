@@ -60,7 +60,7 @@ def prepare_random_search(cpu_thread: int):
 
 
 def main(test_num: int, test_second: int, load_condition: bool = False):
-    cpu_thread = 12
+    cpu_thread = 20
     set_device_id_c(-1) #现在搜索已经不需要gpu了，直接禁用
 
     global_tag = perf_counter()
@@ -125,4 +125,4 @@ def main(test_num: int, test_second: int, load_condition: bool = False):
 
 if __name__ == "__main__":
     # 小规模测试10次就行，大规模一般1000
-    main(10, 3600*6, os.path.exists(os.path.join(cur_dir, "debug_random_condition.json")))
+    main(1000, 3600*6, os.path.exists(os.path.join(cur_dir, "debug_random_condition.json")))

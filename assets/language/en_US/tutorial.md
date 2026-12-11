@@ -9,7 +9,7 @@ Project repository: [dsp_search_seed](https://github.com/botany233/dsp_search_se
 
 ## Seed Search Tutorial
 ### UI
-Click the magnifying-glass icon on the left to open the seed search page. Click Search Parameters at the top to set the resource rate and Dark Fog settings. In Range Search, this dialog also lets you set the seed ID and star count ranges. The current parameters and mode switches appear at the top. Edit conditions in the middle, then use the bottom section to select search accuracy, name the output file, and view progress.
+Click the magnifying-glass icon on the left to open the seed search page. Use the controls at the top to switch between Range Search and Precise Search or between Basic Mode and Advanced Mode. In Basic Mode, set the resource rate at the top. In Range Search, the seed ID and star count ranges appear there as well. In Advanced Mode, use **Search Parameters** to set these values and the Dark Fog difficulty. Edit conditions in the middle, then use the bottom section to select search accuracy, name the output file, and view progress.
 
 Basic Mode uses a fixed celestial hierarchy. Advanced Mode supports logic such as Any, At least N, and NOT, as well as distance requirements between celestial bodies. Each mode saves its own conditions. Switching modes does not convert conditions automatically; searches use the currently selected mode.
 
@@ -89,9 +89,22 @@ Logic groups can be nested. For example, to find seeds satisfying at least two o
 A logic group cannot be empty. Invalid structures display a warning and must be corrected before searching. Unchecking a logic group makes the entire group count as passed; its internal conditions are no longer evaluated.
 
 #### Celestial Conditions and Galaxy Mineral Conditions
-Star and planet conditions use the same filter fields as Basic Mode. Stars can still contain planet conditions, and planets can still contain moon conditions. Planet conditions directly under a logic group search the entire galaxy; planet conditions under a star only search that star system.
+Advanced Mode adds filters for initial Dark Fog counts to the star and planet fields available in Basic Mode. Planet conditions directly under a logic group search the entire galaxy. Planet conditions under a star search that star system, and planet conditions can contain moon conditions.
+
+In **Condition settings**, use **Star number** to select stars by their position in the galaxy. For a planet condition under a star, use **Planet number** to select bodies by their position in that system. Numbering starts at 1, and both ends are included. Set both star bounds to `1` to select the birth star, or both planet bounds to `2` to select the second body in the system.
 
 A Galaxy mineral condition sets minimum counts and amounts for the galaxy's 14 vein types and can be combined with other conditions in a logic group. Unchecking it makes it count as passed. In Any and At least N groups, unchecked items that count as passed still contribute to the number of passing children.
+
+#### Filter by Initial Dark Fog Counts
+
+In Advanced Mode, open **Search Parameters**. Under **Dark Fog Settings**, select **Combat Mode**, match Initial Colonization, Max Density, Initial Growth, and Growth Speed to your game settings, then click **Apply**.
+
+- In a star's **Condition settings**, **Hive count** counts the space hives in the whole system at the start, and **Base count** counts the ground bases in the whole system.
+- In a planet or moon's **Condition settings**, **Base count** counts the initial ground bases assigned to that body. Each ground base corresponds to one relay.
+
+Both bounds are included. The default range of `0` to `255` allows any count. Use the same value for both bounds to match an exact count, `1` to `255` for at least one, or `0` to `3` for at most three.
+
+For example, to find seeds with one to three hives in the starting system and zero bases on its second body, add a star condition. Set **Star number** to `1`–`1` and **Hive count** to `1`–`3`. Add a planet condition under that star and set **Planet number** to `2`–`2` and **Base count** to `0`–`0`.
 
 #### Bond Conditions
 A bond condition checks whether the seed contains enough pairs of celestial bodies within the required distance. Endpoint A and Endpoint B can each use a star or planet condition to select two groups of bodies. Max Distance limits the distance between the bodies in a pair; Bond Count sets the minimum number of pairs required.
@@ -107,6 +120,8 @@ Unchecking a bond condition makes the entire condition count as passed.
 #### Saving Search Results
 Results are stored as `.csv` files and can be viewed with Excel or WPS. Each row is a seed, including seed ID and star count but not resource rate, and is compatible with [DspFindSeed](https://github.com/Xinyuell/DspFindSeed). The file name can be configured at the bottom. The save location is the program's root directory.
 
+Under **Settings → Other Settings**, set **Search result write mode** to **Append** or **Overwrite**. Append is the default. In Overwrite mode, the app asks for confirmation before starting a search if the target file already exists.
+
 #### Range Search / Precise Search
 Range Search mode determines the search range by setting the starting seed ID, ending seed ID, and star count. Precise Search performs a secondary search on an imported, previously saved `.csv` seed list and includes deduplication.
 
@@ -116,10 +131,6 @@ Use Range Search / Precise Search at the top to switch between these search rang
 In Standard Mode, the calculated vein counts and amounts are kept as consistent with the game as possible, representing this program's highest accuracy. However, fully generating veins has a substantial performance cost, so Quick Mode is introduced. In Quick Mode, the calculated vein counts and amounts are theoretical maximum values. The actual vein count averages 78% of that value, and the actual vein amount averages 72% of that value. Quick Mode has roughly consistent performance cost for each seed, while Standard Mode varies greatly.
 
 Use Standard Mode / Quick Mode at the bottom to switch search accuracy. Both Basic Mode and Advanced Mode support these accuracy settings.
-
-#### Filter by Initial Dark Fog Counts (Planned)
-
-This search condition is pending implementation. The proposal counts initial space hives per star system and initial ground bases per planet or moon, with exact, minimum, and maximum comparisons. Each ground base corresponds to a relay assigned to that body at the start. Nesting a planet or moon condition under a star condition would let you constrain the hive count and the body's ground base count within the same system.
 
 ## Seed Viewer Tutorial
 ### UI

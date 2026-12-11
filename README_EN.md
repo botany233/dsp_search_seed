@@ -39,8 +39,6 @@ Advanced Mode:
 
 For detailed instructions and examples, see the in-app tutorial or the [English tutorial](/assets/language/en_US/tutorial.md).
 
-**Planned feature.** Seed filtering by initial Dark Fog hive and ground base counts is pending implementation. Thanks to @TTenYX for proposing it in [#12](https://github.com/botany233/dsp_search_seed/pull/12).
-
 ### Viewer
 - Seed List: Maximum import limit is `100,000` seeds, with deduplication.
 - Refresh Delay: Completely acquiring info for one seed takes about `1~3` seconds in CPU mode, and usually `<1` second with GPU acceleration enabled. The program caches info for the last `100` clicked seeds. You can quickly click multiple seeds to utilize multi-threading for accelerated generation.
@@ -65,6 +63,8 @@ For detailed instructions and examples, see the in-app tutorial or the [English 
   - Minimum Luminosity
   - Maximum Distance: Input 0 for the starter star system
   - Match Count: Number of stars/star systems that need to meet the condition
+  - DarkFog Hive count
+  - DarkFog Base count
   - Minimum count of 14 vein types: Unipolar Magnets only appear on Neutron Stars and Black Holes
   - Minimum yield of 14 vein types
 - Planet Level:
@@ -74,6 +74,7 @@ For detailed instructions and examples, see the in-app tutorial or the [English 
   - Fully Enclosed: Global ray receivers can achieve 100% continuous reception without lenses (planet is entirely within the Dyson Sphere radius). A star system can have at most one such planet.
   - Full Reception: Global ray receivers can achieve 100% continuous reception with lenses (planet is inside the ionosphere radius constraint). A star system can have at most two such planets.
   - Match Count: Number of planets that need to meet the condition
+  - DarkFog Base count
   - Minimum count of 14 vein types
   - Minimum yield of 14 vein types
 - Logic Group (Advanced Mode):
