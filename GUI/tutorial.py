@@ -29,10 +29,10 @@ class TutorialInterface(QFrame):
         qss = """TextBrowser{background:transparent}TextBrowser:hover{background:transparent}"""
         setCustomStyleSheet(self.text_browser,qss,qss)
         self.main_layout.addWidget(self.text_browser)
-        
+
         self.file_path = f"assets/language/{cfg.config.language}/tutorial.md"
         self.load_markdown_file(self.file_path)
-        
+
         qconfig.themeChanged.connect(self.on_theme_changed)
 
     def on_theme_changed(self):
